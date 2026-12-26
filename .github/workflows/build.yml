@@ -1,0 +1,30 @@
+name: Build
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+      - name: MCA Reborn letoltese
+        run: |
+          mkdir -p libs
+          url=$(curl -sSfG -A mca-orszag-build \
+            https://api.modrinth.com/v2/project/minecraft-comes-alive-reborn/version \
+            --data-urlencode 'loaders=["fabric"]' \
+            --data-urlencode 'game_versions=["26.3"]' \
+            | jq -r '.[0].files | (map(select(.primary))[0] // .[0]).url')
+          echo "$url"
+          curl -sSfL -o libs/mca.jar "$url"
+      - run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mca-orszag
+          path: build/libs/*.jar
