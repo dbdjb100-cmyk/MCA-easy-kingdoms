@@ -1,0 +1,16 @@
+{
+  "message.mcaeasykingdoms.no_village": "Nem állsz faluban.",
+  "message.mcaeasykingdoms.already_yours": "Ez a település már a tiéd.",
+  "message.mcaeasykingdoms.rank_too_low": "Legalább Merchant rang kell ebben a faluban.",
+  "message.mcaeasykingdoms.war_conquered": "Háborúval foglalt települést nem lehet békésen elvenni.",
+  "message.mcaeasykingdoms.owner_offline": "A tulajdonos nincs a szerveren.",
+  "message.mcaeasykingdoms.owner_too_high": "A tulajdonos rangja itt Merchant feletti, a népszerűség nem elég.",
+  "message.mcaeasykingdoms.owner_stronger": "A tulajdonos rangja magasabb, vagy legalább annyi szíve van, mint neked.",
+  "message.mcaeasykingdoms.claimed": "Mostantól a tiéd: %s",
+  "message.mcaeasykingdoms.taken": "%s átvette tőled: %s",
+  "message.mcaeasykingdoms.info": "%s | tulajdonos: %s | a rangod: %s | szíveid: %s",
+  "message.mcaeasykingdoms.nobody": "nincs",
+  "message.mcaeasykingdoms.list_empty": "Még nincs településed.",
+  "message.mcaeasykingdoms.list_entry": "- %s",
+  "gui.mcaeasykingdoms.claim": "Elfoglalás"
+}

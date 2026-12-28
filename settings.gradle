@@ -4,4 +4,4 @@ pluginManagement {
         maven { url = 'https://maven.fabricmc.net' }
     }
 }
-rootProject.name = 'mca-orszag'
+rootProject.name = 'mca-easy-kingdoms'

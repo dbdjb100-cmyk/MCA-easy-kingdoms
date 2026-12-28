@@ -1,0 +1,16 @@
+{
+  "message.mcaeasykingdoms.no_village": "You are not in a village.",
+  "message.mcaeasykingdoms.already_yours": "This settlement is already yours.",
+  "message.mcaeasykingdoms.rank_too_low": "You need at least Merchant rank in this village.",
+  "message.mcaeasykingdoms.war_conquered": "A settlement conquered by war cannot be taken peacefully.",
+  "message.mcaeasykingdoms.owner_offline": "The owner is not online.",
+  "message.mcaeasykingdoms.owner_too_high": "The owner ranks above Merchant here, so popularity is not enough.",
+  "message.mcaeasykingdoms.owner_stronger": "The owner ranks higher, or has at least as many hearts as you.",
+  "message.mcaeasykingdoms.claimed": "%s is now yours.",
+  "message.mcaeasykingdoms.taken": "%s has taken %s from you.",
+  "message.mcaeasykingdoms.info": "%s | owner: %s | your rank: %s | your hearts: %s",
+  "message.mcaeasykingdoms.nobody": "nobody",
+  "message.mcaeasykingdoms.list_empty": "You have no settlements yet.",
+  "message.mcaeasykingdoms.list_entry": "- %s",
+  "gui.mcaeasykingdoms.claim": "Claim"
+}
