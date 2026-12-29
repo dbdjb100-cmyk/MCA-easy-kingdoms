@@ -9,9 +9,10 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Client side only: adds a Claim button to MCA's Blueprint screen. */
+/** Client side only: adds Claim and Capital buttons to MCA's Blueprint screen. */
 public class EasyKingdomsClient implements ClientModInitializer {
     private static final Component CLAIM = Component.translatable("gui.mcaeasykingdoms.claim");
+    private static final Component CAPITAL = Component.translatable("gui.mcaeasykingdoms.capital");
     private static final Component RANK_TAB = Component.translatable("gui.blueprint.rank");
 
     @Override
@@ -30,11 +31,17 @@ public class EasyKingdomsClient implements ClientModInitializer {
         boolean hasClaim = widgets.stream().anyMatch(w -> w.getMessage().equals(CLAIM));
         if (!hasTabs || hasClaim) return;
 
+
         // Right below MCA's five tab buttons
-        widgets.add(Button.builder(CLAIM, button -> {
+        widgets.add(commandButton(client, screen, CLAIM, "kingdom claim", 58));
+        widgets.add(commandButton(client, screen, CAPITAL, "kingdom capital", 80));
+    }
+
+    private static Button commandButton(Minecraft client, Screen screen, Component label, String command, int y) {
+        return Button.builder(label, button -> {
             if (client.player == null) return;
-            client.player.connection.sendCommand("kingdom claim");
+            client.player.connection.sendCommand(command);
             client.gui.setScreen(null); // close, so the answer is visible in chat
-        }).bounds(screen.width / 2 - 180, screen.height / 2 + 58, 80, 20).build());
+        }).bounds(screen.width / 2 - 180, screen.height / 2 + y, 80, 20).build();
     }
 }

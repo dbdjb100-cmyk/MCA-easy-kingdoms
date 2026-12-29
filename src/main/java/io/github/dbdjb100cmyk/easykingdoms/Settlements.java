@@ -45,8 +45,8 @@ public class Settlements extends SavedData {
         return entries.get(key);
     }
 
-    public Iterable<Entry> all() {
-        return entries.values();
+    public Map<String, Entry> entries() {
+        return java.util.Collections.unmodifiableMap(entries);
     }
 
     public void put(String key, Entry entry) {

@@ -7,6 +7,7 @@ import net.conczin.mca.server.world.data.Village;
 import net.conczin.mca.server.world.data.VillageManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -20,18 +21,26 @@ public class EasyKingdoms implements ModInitializer {
     @Override
     public void onInitialize() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                dispatcher.register(Commands.literal("kingdom")
+                {
+            var root = Commands.literal("kingdom")
                         .then(Commands.literal("claim").executes(EasyKingdoms::claim))
                         .then(Commands.literal("info").executes(EasyKingdoms::info))
-                        .then(Commands.literal("list").executes(EasyKingdoms::list))));
+                        .then(Commands.literal("list").executes(EasyKingdoms::list));
+            KingdomCommands.addTo(root);
+            dispatcher.register(root);
+        });
+        // Every 5 seconds: has somebody earned a capital, or lost it?
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (server.getTickCount() % 100 == 0) KingdomCommands.updateCapitals(server);
+        });
     }
 
     /** The village whose border the player is standing in. */
-    private static Optional<Village> villageOf(ServerPlayer player) {
+    static Optional<Village> villageOf(ServerPlayer player) {
         return VillageManager.get(player.level()).findNearestVillage(player);
     }
 
-    private static String keyOf(ServerPlayer player, Village village) {
+    static String keyOf(ServerPlayer player, Village village) {
         return player.level().dimension().identifier() + "#" + village.getId();
     }
 
@@ -56,6 +65,7 @@ public class EasyKingdoms implements ModInitializer {
                 entry != null && entry.owner().equals(me),
                 entry != null && entry.warConquered(),
                 owner != null,
+                entry != null && Kingdoms.get(ctx.getSource().getServer()).book.sameKingdom(me, entry.owner()),
                 Tasks.getRank(village, player).ordinal(),
                 village.getReputation(player),
                 owner == null ? 0 : Tasks.getRank(village, owner).ordinal(),
@@ -64,6 +74,7 @@ public class EasyKingdoms implements ModInitializer {
         switch (result) {
             case ALREADY_YOURS -> say(player, "already_yours");
             case RANK_TOO_LOW -> say(player, "rank_too_low");
+            case SAME_KINGDOM -> say(player, "same_kingdom");
             case WAR_CONQUERED -> say(player, "war_conquered");
             case OWNER_OFFLINE -> say(player, "owner_offline");
             case OWNER_TOO_HIGH -> say(player, "owner_too_high");
@@ -72,6 +83,7 @@ public class EasyKingdoms implements ModInitializer {
                 data.put(key, new Settlements.Entry(me, player.getName().getString(), village.getName(), false));
                 say(player, "claimed", village.getName());
                 if (owner != null) say(owner, "taken", player.getName().getString(), village.getName());
+                KingdomCommands.updateCapitals(ctx.getSource().getServer());
             }
         }
         return result == ClaimRules.Result.OK ? 1 : 0;
@@ -94,10 +106,15 @@ public class EasyKingdoms implements ModInitializer {
     private static int list(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         String me = player.getUUID().toString();
+        KingdomBook.Kingdom kingdom = Kingdoms.get(ctx.getSource().getServer()).book.of(me);
+        if (kingdom != null) say(player, "kingdom", kingdom.name, String.join(", ", kingdom.members.values()));
+
         int count = 0;
-        for (Settlements.Entry entry : Settlements.get(ctx.getSource().getServer()).all()) {
-            if (entry.owner().equals(me)) {
-                say(player, "list_entry", entry.villageName());
+        for (var e : Settlements.get(ctx.getSource().getServer()).entries().entrySet()) {
+            Settlements.Entry entry = e.getValue();
+            if (entry.owner().equals(me) || kingdom != null && kingdom.members.containsKey(entry.owner())) {
+                boolean capital = kingdom != null && kingdom.capital.equals(e.getKey());
+                say(player, capital ? "list_capital" : "list_entry", entry.villageName(), entry.ownerName());
                 count++;
             }
         }
@@ -106,7 +123,7 @@ public class EasyKingdoms implements ModInitializer {
     }
 
     /** Sends a translated message; the texts are in assets/mcaeasykingdoms/lang. */
-    private static int say(ServerPlayer player, String key, Object... args) {
+    static int say(ServerPlayer player, String key, Object... args) {
         player.sendSystemMessage(Component.translatable(KEY + key, args));
         return 0;
     }
