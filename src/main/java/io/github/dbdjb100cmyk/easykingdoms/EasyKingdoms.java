@@ -8,6 +8,7 @@ import net.conczin.mca.server.world.data.VillageManager;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,8 @@ public class EasyKingdoms implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        // The only message we send to the client: the contents of the kingdom screen
+        PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 {
             var root = Commands.literal("kingdom")

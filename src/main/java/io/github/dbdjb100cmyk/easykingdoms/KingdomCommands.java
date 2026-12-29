@@ -1,5 +1,7 @@
 package io.github.dbdjb100cmyk.easykingdoms;
 
+import com.google.gson.Gson;
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -8,6 +10,7 @@ import net.conczin.mca.resources.Rank;
 import net.conczin.mca.resources.Tasks;
 import net.conczin.mca.server.world.data.Village;
 import net.conczin.mca.server.world.data.VillageManager;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -21,21 +24,105 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Capital and co-rule commands. */
+/** Kingdom commands: capital, members, titles. */
 final class KingdomCommands {
-    /** Open invitations (invited player -> inviter). Forgotten when the server stops. */
-    private static final Map<String, String> INVITES = new HashMap<>();
+    private record Invite(String inviter, boolean asRuler) {}
+
+    /** Open invitations by invited player. Forgotten when the server stops. */
+    private static final Map<String, Invite> INVITES = new HashMap<>();
 
     static void addTo(LiteralArgumentBuilder<CommandSourceStack> root) {
-        root.then(Commands.literal("capital").executes(KingdomCommands::setCapital))
+        root.executes(ctx -> {
+                    sendState(ctx.getSource().getPlayerOrException(), true);
+                    return 1;
+                })
+                .then(Commands.literal("open").executes(ctx -> {
+                    sendState(ctx.getSource().getPlayerOrException(), true);
+                    return 1;
+                }))
+                .then(Commands.literal("capital")
+                        .executes(refreshing(ctx -> setCapital(ctx, null)))
+                        .then(Commands.argument("key", StringArgumentType.greedyString())
+                                .executes(refreshing(ctx -> setCapital(ctx, StringArgumentType.getString(ctx, "key"))))))
                 .then(Commands.literal("invite").then(Commands.argument("player", EntityArgument.player())
-                        .executes(KingdomCommands::invite)))
-                .then(Commands.literal("accept").executes(KingdomCommands::accept))
+                        .executes(refreshing(ctx -> invite(ctx, false)))))
+                .then(Commands.literal("invitecoruler").then(Commands.argument("player", EntityArgument.player())
+                        .executes(refreshing(ctx -> invite(ctx, true)))))
+                .then(Commands.literal("accept").executes(refreshing(KingdomCommands::accept)))
                 .then(Commands.literal("kick").then(Commands.argument("name", StringArgumentType.word())
-                        .executes(KingdomCommands::kick)))
-                .then(Commands.literal("leave").executes(KingdomCommands::leave))
+                        .executes(refreshing(KingdomCommands::kick))))
+                .then(Commands.literal("commander").then(Commands.argument("name", StringArgumentType.word())
+                        .executes(refreshing(ctx -> toggleTitle(ctx, true)))))
+                .then(Commands.literal("diplomat").then(Commands.argument("name", StringArgumentType.word())
+                        .executes(refreshing(ctx -> toggleTitle(ctx, false)))))
+                .then(Commands.literal("leave").executes(refreshing(KingdomCommands::leave)))
                 .then(Commands.literal("name").then(Commands.argument("text", StringArgumentType.greedyString())
-                        .executes(KingdomCommands::rename)));
+                        .executes(refreshing(KingdomCommands::rename))));
+    }
+
+    /** Runs the command, then updates the kingdom screen if the player has it open. */
+    private static Command<CommandSourceStack> refreshing(Command<CommandSourceStack> command) {
+        return ctx -> {
+            int result = command.run(ctx);
+            sendState(ctx.getSource().getPlayerOrException(), false);
+            return result;
+        };
+    }
+
+    /** Collects everything the screen shows and sends it to that player. */
+    private static void sendState(ServerPlayer player, boolean open) {
+        MinecraftServer server = player.level().getServer();
+        Kingdoms kingdoms = Kingdoms.get(server);
+        String me = player.getUUID().toString();
+        KingdomBook.Kingdom k = kingdoms.book.of(me);
+
+        KingdomView view = new KingdomView();
+        view.open = open;
+        view.me = player.getName().getString();
+        view.name = k == null ? "" : k.name;
+        view.ruler = kingdoms.book.isRuler(me);
+        view.shared = k != null && k.members.size() > 1;
+
+        Invite invite = INVITES.get(me);
+        KingdomBook.Kingdom inviting = invite == null ? null : kingdoms.book.of(invite.inviter());
+        if (inviting != null) {
+            view.invitedTo = inviting.name;
+            view.invitedAsRuler = invite.asRuler();
+        }
+
+        if (k != null) {
+            for (var m : k.members.entrySet()) {
+                KingdomView.Member member = new KingdomView.Member();
+                member.name = m.getValue();
+                member.ruler = k.rulers.contains(m.getKey());
+                member.commander = k.commanders.contains(m.getKey());
+                member.diplomat = k.diplomats.contains(m.getKey());
+                view.members.add(member);
+            }
+        }
+
+        for (var e : Settlements.get(server).entries().entrySet()) {
+            String owner = e.getValue().owner();
+            if (!owner.equals(me) && (k == null || !k.members.containsKey(owner))) continue;
+            KingdomView.Town town = new KingdomView.Town();
+            town.key = e.getKey();
+            town.name = e.getValue().villageName();
+            town.owner = e.getValue().ownerName();
+            town.capital = k != null && k.capital.equals(e.getKey());
+            town.population = villageByKey(server, e.getKey()).map(Village::getPopulation).orElse(0);
+            view.towns.add(town);
+        }
+
+        for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+            String id = other.getUUID().toString();
+            if (id.equals(me) || k != null && k.rulers.contains(id)) continue;
+            KingdomView.Candidate candidate = new KingdomView.Candidate();
+            candidate.name = other.getName().getString();
+            candidate.member = k != null && k.members.containsKey(id);
+            view.candidates.add(candidate);
+        }
+
+        ServerPlayNetworking.send(player, new StatePayload(new Gson().toJson(view)));
     }
 
     /**
@@ -84,23 +171,29 @@ final class KingdomCommands {
         return Optional.empty();
     }
 
-    private static int setCapital(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+    /** Without a key it means the village the player stands in. */
+    private static int setCapital(CommandContext<CommandSourceStack> ctx, String key) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         MinecraftServer server = ctx.getSource().getServer();
-        Optional<Village> village = EasyKingdoms.villageOf(player);
-        if (village.isEmpty()) return EasyKingdoms.say(player, "no_village");
+        if (key == null) {
+            Optional<Village> here = EasyKingdoms.villageOf(player);
+            if (here.isEmpty()) return EasyKingdoms.say(player, "no_village");
+            key = EasyKingdoms.keyOf(player, here.get());
+        }
 
         String me = player.getUUID().toString();
-        String key = EasyKingdoms.keyOf(player, village.get());
         Kingdoms kingdoms = Kingdoms.get(server);
         Settlements.Entry entry = Settlements.get(server).find(key);
         if (entry == null || !(entry.owner().equals(me) || kingdoms.book.sameKingdom(me, entry.owner()))) {
             return EasyKingdoms.say(player, "not_in_kingdom");
         }
-        if (Tasks.getRank(village.get(), player) != Rank.MONARCH) return EasyKingdoms.say(player, "need_monarch");
+        Optional<Village> village = villageByKey(server, key);
+        if (village.isEmpty() || Tasks.getRank(village.get(), player) != Rank.MONARCH) {
+            return EasyKingdoms.say(player, "need_monarch");
+        }
+        if (!kingdoms.book.isRuler(me)) return EasyKingdoms.say(player, "ruler_only");
 
         KingdomBook.Kingdom k = kingdoms.book.getOrFound(me, player.getName().getString());
-        if (!k.founder.equals(me)) return EasyKingdoms.say(player, "founder_only");
         // TODO: refuse while the kingdom is at war
         k.capital = key;
         kingdoms.setDirty();
@@ -108,22 +201,26 @@ final class KingdomCommands {
         return 1;
     }
 
-    private static int invite(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+    private static int invite(CommandContext<CommandSourceStack> ctx, boolean asRuler) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
         Kingdoms kingdoms = Kingdoms.get(ctx.getSource().getServer());
         String me = player.getUUID().toString();
         String other = target.getUUID().toString();
         if (me.equals(other)) return EasyKingdoms.say(player, "invite_self");
+        if (!kingdoms.book.isRuler(me)) return EasyKingdoms.say(player, "ruler_only");
 
         KingdomBook.Kingdom k = kingdoms.book.getOrFound(me, player.getName().getString());
         kingdoms.setDirty();
-        if (!k.founder.equals(me)) return EasyKingdoms.say(player, "founder_only");
-        if (k.members.containsKey(other)) return EasyKingdoms.say(player, "already_member");
+        // A simple member can still be invited to become co-ruler
+        if (k.rulers.contains(other) || k.members.containsKey(other) && !asRuler) {
+            return EasyKingdoms.say(player, "already_member");
+        }
 
-        INVITES.put(other, me);
-        EasyKingdoms.say(target, "invited", player.getName().getString(), k.name);
+        INVITES.put(other, new Invite(me, asRuler));
+        EasyKingdoms.say(target, asRuler ? "invited_ruler" : "invited", player.getName().getString(), k.name);
         EasyKingdoms.say(player, "invite_sent", target.getName().getString());
+        sendState(target, false);
         return 1;
     }
 
@@ -133,15 +230,26 @@ final class KingdomCommands {
         Kingdoms kingdoms = Kingdoms.get(server);
         String me = player.getUUID().toString();
 
-        String inviter = INVITES.get(me);
-        KingdomBook.Kingdom k = inviter == null ? null : kingdoms.book.of(inviter);
-        if (k == null) return EasyKingdoms.say(player, "no_invite");
-        if (!kingdoms.book.join(k, me, player.getName().getString())) return EasyKingdoms.say(player, "leave_first");
+        Invite invite = INVITES.get(me);
+        KingdomBook.Kingdom k = invite == null ? null : kingdoms.book.of(invite.inviter());
+        // The inviter must still be a ruler
+        if (k == null || !k.rulers.contains(invite.inviter())) return EasyKingdoms.say(player, "no_invite");
+        if (!kingdoms.book.join(k, me, player.getName().getString(), invite.asRuler())) {
+            return EasyKingdoms.say(player, "leave_first");
+        }
 
         INVITES.remove(me);
         kingdoms.setDirty();
-        tell(server, k, "joined", player.getName().getString(), k.name);
+        tell(server, k, invite.asRuler() ? "joined_ruler" : "joined", player.getName().getString(), k.name);
         return 1;
+    }
+
+    /** The uuid of the member with that name, or null. */
+    private static String memberByName(KingdomBook.Kingdom k, String name) {
+        for (var member : k.members.entrySet()) {
+            if (member.getValue().equalsIgnoreCase(name)) return member.getKey();
+        }
+        return null;
     }
 
     private static int kick(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -152,16 +260,34 @@ final class KingdomCommands {
         String name = StringArgumentType.getString(ctx, "name");
 
         KingdomBook.Kingdom k = kingdoms.book.of(me);
-        if (k == null || !k.founder.equals(me)) return EasyKingdoms.say(player, "founder_only");
-        for (var member : k.members.entrySet()) {
-            if (member.getValue().equalsIgnoreCase(name) && !member.getKey().equals(me)) {
-                tell(server, k, "kicked", member.getValue());
-                kingdoms.book.remove(member.getKey());
-                kingdoms.setDirty();
-                return 1;
-            }
-        }
-        return EasyKingdoms.say(player, "no_such_member");
+        if (k == null || !k.rulers.contains(me)) return EasyKingdoms.say(player, "ruler_only");
+        String target = memberByName(k, name);
+        if (target == null) return EasyKingdoms.say(player, "no_such_member");
+        if (k.rulers.contains(target)) return EasyKingdoms.say(player, "cannot_kick_ruler");
+
+        tell(server, k, "kicked", k.members.get(target));
+        kingdoms.book.remove(target);
+        kingdoms.setDirty();
+        return 1;
+    }
+
+    private static int toggleTitle(CommandContext<CommandSourceStack> ctx, boolean commander) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        Kingdoms kingdoms = Kingdoms.get(server);
+        String me = player.getUUID().toString();
+
+        KingdomBook.Kingdom k = kingdoms.book.of(me);
+        if (k == null || !k.rulers.contains(me)) return EasyKingdoms.say(player, "ruler_only");
+        String target = memberByName(k, StringArgumentType.getString(ctx, "name"));
+        if (target == null || k.rulers.contains(target)) return EasyKingdoms.say(player, "no_such_member");
+
+        var titles = commander ? k.commanders : k.diplomats;
+        boolean granted = !titles.remove(target);
+        if (granted) titles.add(target);
+        kingdoms.setDirty();
+        tell(server, k, (commander ? "commander_" : "diplomat_") + (granted ? "on" : "off"), k.members.get(target));
+        return 1;
     }
 
     private static int leave(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -185,11 +311,11 @@ final class KingdomCommands {
         String me = player.getUUID().toString();
         String name = StringArgumentType.getString(ctx, "text").strip();
         if (name.isEmpty() || name.length() > 32) return EasyKingdoms.say(player, "bad_name");
+        if (!kingdoms.book.isRuler(me)) return EasyKingdoms.say(player, "ruler_only");
 
         KingdomBook.Kingdom k = kingdoms.book.getOrFound(me, player.getName().getString());
-        kingdoms.setDirty();
-        if (!k.founder.equals(me)) return EasyKingdoms.say(player, "founder_only");
         k.name = name;
+        kingdoms.setDirty();
         tell(server, k, "renamed", name);
         return 1;
     }

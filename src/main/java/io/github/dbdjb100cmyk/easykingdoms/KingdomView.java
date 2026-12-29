@@ -1,0 +1,38 @@
+package io.github.dbdjb100cmyk.easykingdoms;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** A snapshot of what the kingdom screen shows. Sent from server to client as JSON. */
+public final class KingdomView {
+    public boolean open;
+    public String me = "";
+    public String name = "";
+    public boolean ruler;
+    public boolean shared;
+    public String invitedTo; // null if there is no invitation
+    public boolean invitedAsRuler;
+    public final List<Member> members = new ArrayList<>();
+    public final List<Town> towns = new ArrayList<>();
+    public final List<Candidate> candidates = new ArrayList<>(); // online players who can be invited
+
+    public static final class Member {
+        public String name;
+        public boolean ruler;
+        public boolean commander;
+        public boolean diplomat;
+    }
+
+    public static final class Town {
+        public String key;
+        public String name;
+        public String owner;
+        public boolean capital;
+        public int population;
+    }
+
+    public static final class Candidate {
+        public String name;
+        public boolean member;
+    }
+}

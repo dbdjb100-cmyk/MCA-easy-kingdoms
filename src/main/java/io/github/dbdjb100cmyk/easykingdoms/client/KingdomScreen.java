@@ -1,0 +1,149 @@
+package io.github.dbdjb100cmyk.easykingdoms.client;
+
+import io.github.dbdjb100cmyk.easykingdoms.KingdomView;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+
+/**
+ * Shows the kingdom and lets the player manage it. It decides nothing itself:
+ * every button sends a command, and the server checks whether it is allowed.
+ */
+public class KingdomScreen extends Screen {
+    private static final String KEY = "screen.mcaeasykingdoms.";
+    private static final int ROW = 22;
+
+    // static, so a refresh keeps the current tab and page
+    private static int tab = 0;
+    private static int page = 0;
+
+    private final KingdomView view;
+
+    public KingdomScreen(KingdomView view) {
+        super(Component.translatable(KEY + "title"));
+        this.view = view;
+    }
+
+    /** Keeps the single player world running while the screen is open. */
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    protected void init() {
+        int left = width / 2 - 160;
+
+        label(left, 8, 320, view.name.isEmpty() ? tr("no_kingdom") : tr("name", view.name));
+        String[] tabs = {"towns", "members", "invite"};
+        for (int i = 0; i < tabs.length; i++) {
+            int index = i;
+            Button button = button(left + i * 82, 22, 80, tr("tab." + tabs[i]), () -> {
+                tab = index;
+                page = 0;
+                rebuildWidgets();
+            });
+            button.active = tab != i;
+        }
+        button(left + 260, 22, 60, tr("close"), this::onClose);
+
+        int top = 48;
+        if (view.invitedTo != null) {
+            label(left, top, 236, tr(view.invitedAsRuler ? "invitation_ruler" : "invitation", view.invitedTo));
+            button(left + 240, top, 80, tr("accept"), () -> run("accept"));
+            top += ROW;
+        }
+
+        int size = switch (tab) {
+            case 0 -> view.towns.size();
+            case 1 -> view.members.size();
+            default -> view.candidates.size();
+        };
+        int perPage = Math.max(1, (height - top - 52) / ROW);
+        int pages = Math.max(1, (size + perPage - 1) / perPage);
+        page = Math.min(page, pages - 1);
+
+        if (size == 0) label(left, top, 320, tr("empty." + tab));
+        for (int i = page * perPage; i < Math.min(size, (page + 1) * perPage); i++) {
+            int y = top + (i - page * perPage) * ROW;
+            switch (tab) {
+                case 0 -> townRow(view.towns.get(i), left, y);
+                case 1 -> memberRow(view.members.get(i), left, y);
+                default -> candidateRow(view.candidates.get(i), left, y);
+            }
+        }
+
+        int bottom = height - 48;
+        if (pages > 1) {
+            button(left, bottom, 20, Component.literal("<"), () -> turn(-1)).active = page > 0;
+            button(left + 24, bottom, 20, Component.literal(">"), () -> turn(1)).active = page < pages - 1;
+        }
+        if (view.shared) button(left + 240, bottom, 80, tr("leave"), () -> run("leave"));
+
+        if (view.ruler && tab == 1) {
+            EditBox box = new EditBox(font, left, height - 24, 236, 20, tr("new_name"));
+            box.setMaxLength(32);
+            box.setValue(view.name);
+            addRenderableWidget(box);
+            button(left + 240, height - 24, 80, tr("rename"), () -> {
+                if (!box.getValue().isBlank()) run("name " + box.getValue().strip());
+            });
+        }
+    }
+
+    private void townRow(KingdomView.Town town, int left, int y) {
+        label(left, y, 236, tr(town.capital ? "town_capital" : "town", town.name, town.owner, town.population));
+        if (view.ruler && !town.capital) {
+            button(left + 240, y, 80, tr("make_capital"), () -> run("capital " + town.key));
+        }
+    }
+
+    private void memberRow(KingdomView.Member member, int left, int y) {
+        Component title = tr(member.ruler ? "role.ruler" : "role.member");
+        label(left, y, 110, tr("member", member.name, title));
+        if (!view.ruler || member.ruler) return;
+        // A check mark shows that the member currently holds the title
+        button(left + 114, y, 80, titled("commander", member.commander), () -> run("commander " + member.name));
+        button(left + 196, y, 66, titled("diplomat", member.diplomat), () -> run("diplomat " + member.name));
+        button(left + 264, y, 56, tr("kick"), () -> run("kick " + member.name));
+    }
+
+    private void candidateRow(KingdomView.Candidate candidate, int left, int y) {
+        label(left, y, 120, Component.literal(candidate.name));
+        if (!view.ruler) return;
+        if (!candidate.member) {
+            button(left + 124, y, 90, tr("invite_member"), () -> run("invite " + candidate.name));
+        }
+        button(left + 218, y, 102, tr("invite_ruler"), () -> run("invitecoruler " + candidate.name));
+    }
+
+    private Component titled(String title, boolean has) {
+        Component name = tr("title." + title);
+        return has ? Component.literal("✔ ").append(name) : name;
+    }
+
+    private void turn(int by) {
+        page += by;
+        rebuildWidgets();
+    }
+
+    private void run(String command) {
+        if (minecraft.player != null) minecraft.player.connection.sendCommand("kingdom " + command);
+    }
+
+    private Button button(int x, int y, int w, Component text, Runnable action) {
+        return addRenderableWidget(Button.builder(text, b -> action.run()).bounds(x, y, w, 20).build());
+    }
+
+    private void label(int x, int y, int w, Component text) {
+        addRenderableWidget(new StringWidget(x, y, w, 20, text, font));
+    }
+
+    private static Component tr(String key, Object... args) {
+        return Component.translatable(KEY + key, args);
+    }
+}

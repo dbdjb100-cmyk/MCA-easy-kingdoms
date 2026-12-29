@@ -12,10 +12,13 @@ import java.util.List;
 /** Saves the kingdoms with the world. Call setDirty() after every change. */
 public class Kingdoms extends SavedData {
     private static final Codec<KingdomBook.Kingdom> KINGDOM = RecordCodecBuilder.create(i -> i.group(
-            Codec.STRING.fieldOf("founder").forGetter((KingdomBook.Kingdom k) -> k.founder),
+            Codec.STRING.optionalFieldOf("founder", "").forGetter((KingdomBook.Kingdom k) -> ""),
             Codec.STRING.fieldOf("name").forGetter((KingdomBook.Kingdom k) -> k.name),
             Codec.STRING.optionalFieldOf("capital", "").forGetter((KingdomBook.Kingdom k) -> k.capital),
-            Codec.unboundedMap(Codec.STRING, Codec.STRING).fieldOf("members").forGetter((KingdomBook.Kingdom k) -> k.members)
+            Codec.unboundedMap(Codec.STRING, Codec.STRING).fieldOf("members").forGetter((KingdomBook.Kingdom k) -> k.members),
+            Codec.STRING.listOf().optionalFieldOf("rulers", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.rulers)),
+            Codec.STRING.listOf().optionalFieldOf("commanders", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.commanders)),
+            Codec.STRING.listOf().optionalFieldOf("diplomats", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.diplomats))
     ).apply(i, KingdomBook.Kingdom::new));
 
     private static final Codec<Kingdoms> CODEC = KINGDOM.listOf()

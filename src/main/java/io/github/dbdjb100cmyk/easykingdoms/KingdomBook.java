@@ -2,25 +2,35 @@ package io.github.dbdjb100cmyk.easykingdoms;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Who belongs to which kingdom. A kingdom is a group of players: the settlements of all
- * members together form the realm. Has no Minecraft code, so it can be tested alone.
+ * Who belongs to which kingdom, and with what role. Rulers are all equal; every other
+ * member keeps their own settlements and can get extra titles from a ruler.
+ * Has no Minecraft code, so it can be tested alone.
  */
 public final class KingdomBook {
     public static final class Kingdom {
-        public String founder;
         public String name;
         public String capital; // settlement key, "" if none
         public final Map<String, String> members = new LinkedHashMap<>(); // uuid -> player name
+        public final Set<String> rulers = new LinkedHashSet<>();
+        public final Set<String> commanders = new LinkedHashSet<>(); // may start wars
+        public final Set<String> diplomats = new LinkedHashSet<>(); // no powers yet
 
-        public Kingdom(String founder, String name, String capital, Map<String, String> members) {
-            this.founder = founder;
+        public Kingdom(String founder, String name, String capital, Map<String, String> members,
+                       List<String> rulers, List<String> commanders, List<String> diplomats) {
             this.name = name;
             this.capital = capital;
             this.members.putAll(members);
+            this.rulers.addAll(rulers);
+            // Saves from 0.3 only have a single founder
+            if (this.rulers.isEmpty() && members.containsKey(founder)) this.rulers.add(founder);
+            this.commanders.addAll(commanders);
+            this.diplomats.addAll(diplomats);
         }
     }
 
@@ -45,7 +55,7 @@ public final class KingdomBook {
     public Kingdom getOrFound(String player, String playerName) {
         Kingdom k = of(player);
         if (k == null) {
-            k = new Kingdom(player, playerName, "", Map.of(player, playerName));
+            k = new Kingdom(player, playerName, "", Map.of(player, playerName), List.of(), List.of(), List.of());
             kingdoms.add(k);
         }
         return k;
@@ -56,26 +66,45 @@ public final class KingdomBook {
         return k != null && k.members.containsKey(b);
     }
 
+    /** A player without a kingdom counts as their own ruler. */
+    public boolean isRuler(String player) {
+        Kingdom k = of(player);
+        return k == null || k.rulers.contains(player);
+    }
+
+    public boolean canStartWar(String player) {
+        Kingdom k = of(player);
+        return k == null || k.rulers.contains(player) || k.commanders.contains(player);
+    }
+
     /** A player alone in their own kingdom may join another; members of a shared one must leave first. */
     public boolean canJoin(String player) {
         Kingdom k = of(player);
         return k == null || k.members.size() == 1;
     }
 
-    public boolean join(Kingdom target, String player, String playerName) {
-        if (!kingdoms.contains(target) || !canJoin(player)) return false;
-        Kingdom old = of(player);
-        if (old != null) kingdoms.remove(old);
-        target.members.put(player, playerName);
+    /** Also used to raise a member to co-ruler. */
+    public boolean join(Kingdom target, String player, String playerName, boolean asRuler) {
+        if (!kingdoms.contains(target)) return false;
+        if (!target.members.containsKey(player)) {
+            if (!canJoin(player)) return false;
+            Kingdom old = of(player);
+            if (old != null) kingdoms.remove(old);
+            target.members.put(player, playerName);
+        }
+        if (asRuler) target.rulers.add(player);
         return true;
     }
 
-    /** Removes a member. The founder role passes on; an empty kingdom disappears. */
+    /** Removes a member. If no ruler stays, another member takes over; an empty kingdom disappears. */
     public void remove(String player) {
         Kingdom k = of(player);
         if (k == null) return;
         k.members.remove(player);
+        k.rulers.remove(player);
+        k.commanders.remove(player);
+        k.diplomats.remove(player);
         if (k.members.isEmpty()) kingdoms.remove(k);
-        else if (k.founder.equals(player)) k.founder = k.members.keySet().iterator().next();
+        else if (k.rulers.isEmpty()) k.rulers.add(k.members.keySet().iterator().next());
     }
 }
