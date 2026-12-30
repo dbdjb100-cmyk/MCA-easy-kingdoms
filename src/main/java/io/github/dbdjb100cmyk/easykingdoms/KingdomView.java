@@ -17,6 +17,9 @@ public final class KingdomView {
     public final List<Candidate> candidates = new ArrayList<>(); // online players who can be invited
 
     public boolean canWar;
+    public boolean mustKeep; // has to pick the one settlement to keep
+    public boolean waitingForWinner;
+    public final List<String> decisions = new ArrayList<>(); // beaten members waiting for this player
     public String targetName; // village the player stands in, if it could be attacked
     public final List<WarInfo> wars = new ArrayList<>();
 

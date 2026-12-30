@@ -13,6 +13,8 @@ public final class WarConfig {
     public int attackCooldownOnlineMinutes = 90;
     public int defenseCooldownOnlineMinutes = 90;
     public int peaceTreatyMinutes = 1440; // real time
+    public int surrenderChoiceMinutes = 10; // online time to decide after a capital fell
+    public boolean protectLastSettlement = true;
     public float flagBaseHealth = 200;
     public float flagHealthPerVillager = 20;
 

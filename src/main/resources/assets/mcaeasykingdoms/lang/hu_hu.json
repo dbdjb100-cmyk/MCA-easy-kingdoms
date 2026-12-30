@@ -92,5 +92,19 @@
   "message.mcaeasykingdoms.war_ended_peace": "Békekötés: %s és %s.",
   "message.mcaeasykingdoms.war_ended_truce": "Fegyverszünet: %s és %s.",
   "message.mcaeasykingdoms.offer_peace": "%s békét ajánl.",
-  "message.mcaeasykingdoms.offer_truce": "%s fegyverszünetet ajánl."
+  "message.mcaeasykingdoms.offer_truce": "%s fegyverszünetet ajánl.",
+  "screen.mcaeasykingdoms.waiting": "A győztes dönt a sorsodról.",
+  "screen.mcaeasykingdoms.keep_row": "%s (%s lakos) maradjon?",
+  "screen.mcaeasykingdoms.keep": "Ezt tartom",
+  "screen.mcaeasykingdoms.decision": "%s: maradhat minden?",
+  "screen.mcaeasykingdoms.allow": "Maradhat",
+  "screen.mcaeasykingdoms.deny": "Csak egy",
+  "message.mcaeasykingdoms.capital_fallen": "Elesett a főváros! A birodalmad megszűnt. A győztes: %s",
+  "message.mcaeasykingdoms.decide_member": "Dönts róla: %s (birodalom képernyő, Háború fül).",
+  "message.mcaeasykingdoms.choose_keep": "Válaszd ki az egy települést, amit megtartasz: birodalom képernyő, Háború fül.",
+  "message.mcaeasykingdoms.kept": "Megtartottad: %s",
+  "message.mcaeasykingdoms.allowed": "%s megengedte, hogy a településeiddel a birodalmában maradj.",
+  "message.mcaeasykingdoms.nothing_to_decide": "Nincs miről dönteni.",
+  "message.mcaeasykingdoms.surrender_open": "Nem lehetséges, amíg a legyőzött birodalom sorsa nem dőlt el.",
+  "message.mcaeasykingdoms.protected": "Ez a tulajdonos utolsó települése, nem támadható."
 }

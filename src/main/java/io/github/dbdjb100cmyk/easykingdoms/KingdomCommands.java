@@ -123,6 +123,13 @@ final class KingdomCommands {
         }
 
         // War tab
+        for (WarBook.Surrender s : Wars.get(server).book.surrenders) {
+            if (s.awaitingWinner && s.winner.equals(me)) view.decisions.add(s.loserName);
+            if (s.loser.equals(me)) {
+                if (s.awaitingWinner) view.waitingForWinner = true;
+                else view.mustKeep = true;
+            }
+        }
         view.canWar = kingdoms.book.canStartWar(me);
         Optional<Village> here = EasyKingdoms.villageOf(player);
         if (here.isPresent()) {

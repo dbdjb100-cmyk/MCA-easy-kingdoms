@@ -67,6 +67,10 @@ public class EasyKingdoms implements ModInitializer {
 
         if (Wars.get(ctx.getSource().getServer()).book.warOf(key) != null) return say(player, "already_at_war");
 
+        if (entry != null && Wars.get(ctx.getSource().getServer()).book.surrenderOf(entry.owner()) != null) {
+            return say(player, "surrender_open");
+        }
+
         String me = player.getUUID().toString();
         ServerPlayer owner = null;
         if (entry != null) {

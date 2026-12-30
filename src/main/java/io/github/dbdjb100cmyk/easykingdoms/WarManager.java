@@ -28,7 +28,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.levelgen.Heightmap;
 
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -122,6 +125,7 @@ public final class WarManager {
         List<Front> active = new java.util.ArrayList<>();
 
         removeOldFlags(server, wars);
+        tickSurrenders(server, wars, passed);
 
         for (WarBook.War war : List.copyOf(book.wars)) {
             Settlements.Entry source = settlements.find(war.source);
@@ -275,6 +279,13 @@ public final class WarManager {
         Settlements.Entry target = settlements.find(war.target);
         announce(server, war, targetFell ? "war_won" : "war_repelled", war.sourceName, war.targetName);
 
+        // Who loses what? Has to be checked before the owner changes
+        KingdomBook kingdoms = Kingdoms.get(server).book;
+        String lostKey = targetFell ? war.target : war.source;
+        Settlements.Entry lost = targetFell ? target : source;
+        KingdomBook.Kingdom loser = lost == null ? null : kingdoms.of(lost.owner());
+        boolean capitalFell = loser != null && loser.capital.equals(lostKey) && (targetFell || target != null);
+
         if (targetFell) {
             settlements.put(war.target, new Settlements.Entry(war.attacker, war.attackerName, war.targetName, true));
         } else if (target != null) {
@@ -282,7 +293,156 @@ public final class WarManager {
         }
         startCooldowns(server, war);
         end(server, wars, war);
+        if (capitalFell) {
+            String winner = targetFell ? war.attacker : target.owner();
+            String winnerName = targetFell ? war.attackerName : target.ownerName();
+            capitalFallen(server, wars, loser, winner, winnerName);
+        }
         KingdomCommands.updateCapitals(server);
+    }
+
+    // ----- after a capital fell -----
+
+    /** The settlements a player owns, by key. A copy, so owners can be changed while going through it. */
+    private static Map<String, Settlements.Entry> ownedBy(MinecraftServer server, String player) {
+        Map<String, Settlements.Entry> owned = new LinkedHashMap<>();
+        Settlements.get(server).entries().forEach((key, entry) -> {
+            if (entry.owner().equals(player)) owned.put(key, entry);
+        });
+        return owned;
+    }
+
+    /** The beaten kingdom falls apart; every member with settlements gets an open surrender. */
+    private static void capitalFallen(MinecraftServer server, Wars wars, KingdomBook.Kingdom loser,
+                                      String winner, String winnerName) {
+        Kingdoms kingdoms = Kingdoms.get(server);
+        Map<String, String> members = new LinkedHashMap<>(loser.members);
+        Set<String> rulers = new HashSet<>(loser.rulers);
+        members.keySet().forEach(kingdoms.book::remove);
+        kingdoms.setDirty();
+
+        members.forEach((id, name) -> {
+            tell(server, id, "capital_fallen", winnerName);
+            Map<String, Settlements.Entry> owned = ownedBy(server, id);
+            // Their other wars are over
+            for (String key : owned.keySet()) {
+                WarBook.War other = wars.book.warOf(key);
+                if (other != null) end(server, wars, other);
+            }
+            if (owned.isEmpty() || id.equals(winner)) return;
+
+            WarBook.Surrender s = new WarBook.Surrender();
+            s.loser = id;
+            s.loserName = name;
+            s.winner = winner;
+            s.winnerName = winnerName;
+            s.awaitingWinner = !rulers.contains(id);
+            wars.book.surrenders.add(s);
+            if (s.awaitingWinner) tell(server, winner, "decide_member", name);
+            else askToKeep(server, wars, s);
+        });
+        wars.setDirty();
+    }
+
+    /** With a single settlement there is nothing to choose. */
+    private static void askToKeep(MinecraftServer server, Wars wars, WarBook.Surrender s) {
+        Map<String, Settlements.Entry> owned = ownedBy(server, s.loser);
+        if (owned.size() > 1) tell(server, s.loser, "choose_keep");
+        else keep(server, wars, s, owned.keySet().stream().findFirst().orElse(null));
+    }
+
+    /** The loser keeps this one settlement, the winner gets the rest. */
+    private static void keep(MinecraftServer server, Wars wars, WarBook.Surrender s, String kept) {
+        Settlements settlements = Settlements.get(server);
+        ownedBy(server, s.loser).forEach((key, entry) -> {
+            if (key.equals(kept)) {
+                wars.book.lastKept.put(key, s.loser);
+                tell(server, s.loser, "kept", entry.villageName());
+            } else {
+                settlements.put(key, new Settlements.Entry(s.winner, s.winnerName, entry.villageName(), true));
+            }
+        });
+        wars.book.surrenders.remove(s);
+        wars.setDirty();
+        KingdomCommands.updateCapitals(server);
+    }
+
+    /** The winner lets a simple member join with everything, or not. */
+    private static void judge(MinecraftServer server, Wars wars, WarBook.Surrender s, boolean allow) {
+        if (allow) {
+            Kingdoms kingdoms = Kingdoms.get(server);
+            KingdomBook.Kingdom k = kingdoms.book.getOrFound(s.winner, s.winnerName);
+            kingdoms.book.join(k, s.loser, s.loserName, false);
+            kingdoms.setDirty();
+            wars.book.surrenders.remove(s);
+            wars.setDirty();
+            tell(server, s.loser, "allowed", s.winnerName);
+            tell(server, s.winner, "joined", s.loserName, k.name);
+        } else {
+            s.awaitingWinner = false;
+            s.waitedMillis = 0;
+            wars.setDirty();
+            askToKeep(server, wars, s);
+        }
+    }
+
+    private static void tickSurrenders(MinecraftServer server, Wars wars, long passed) {
+        for (WarBook.Surrender s : List.copyOf(wars.book.surrenders)) {
+            if (!online(server, s.awaitingWinner ? s.winner : s.loser)) continue;
+            s.waitedMillis += passed;
+            wars.setDirty();
+            if (s.waitedMillis < WarConfig.instance.surrenderChoiceMinutes * 60_000L) continue;
+
+            // Too slow: a member is not let in; a loser keeps the most populated settlement
+            if (s.awaitingWinner) {
+                judge(server, wars, s, false);
+            } else {
+                String biggest = ownedBy(server, s.loser).keySet().stream()
+                        .max(Comparator.comparingInt((String key) -> KingdomCommands.villageByKey(server, key)
+                                .map(Village::getPopulation).orElse(0)))
+                        .orElse(null);
+                keep(server, wars, s, biggest);
+            }
+        }
+        // The protection ends for good once the player has something else
+        boolean changed = wars.book.lastKept.entrySet().removeIf(e -> {
+            Map<String, Settlements.Entry> owned = ownedBy(server, e.getValue());
+            return owned.size() != 1 || !owned.containsKey(e.getKey());
+        });
+        if (changed) wars.setDirty();
+    }
+
+    private static void tell(MinecraftServer server, String player, String key, Object... args) {
+        ServerPlayer online = server.getPlayerList().getPlayer(UUID.fromString(player));
+        if (online != null) EasyKingdoms.say(online, key, args);
+    }
+
+    private static int choose(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        String key = StringArgumentType.getString(ctx, "key");
+        Wars wars = Wars.get(server);
+        WarBook.Surrender s = wars.book.surrenderOf(player.getUUID().toString());
+        if (s == null || s.awaitingWinner || !ownedBy(server, s.loser).containsKey(key)) {
+            return EasyKingdoms.say(player, "nothing_to_decide");
+        }
+        keep(server, wars, s, key);
+        return 1;
+    }
+
+    private static int decide(CommandContext<CommandSourceStack> ctx, boolean allow) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        String name = StringArgumentType.getString(ctx, "name");
+        String me = player.getUUID().toString();
+        Wars wars = Wars.get(server);
+        for (WarBook.Surrender s : wars.book.surrenders) {
+            if (s.awaitingWinner && s.winner.equals(me) && s.loserName.equalsIgnoreCase(name)) {
+                judge(server, wars, s, allow);
+                return 1;
+            }
+        }
+        return EasyKingdoms.say(player, "nothing_to_decide");
     }
 
     private static void announce(MinecraftServer server, WarBook.War war, String key, Object... args) {
@@ -302,7 +462,13 @@ public final class WarManager {
     // ----- commands -----
 
     static void addTo(LiteralArgumentBuilder<CommandSourceStack> root) {
-        root.then(Commands.literal("war").then(Commands.argument("from", StringArgumentType.greedyString())
+        root.then(Commands.literal("keep").then(Commands.argument("key", StringArgumentType.greedyString())
+                        .executes(KingdomCommands.refreshing(WarManager::choose))))
+                .then(Commands.literal("allow").then(Commands.argument("name", StringArgumentType.word())
+                        .executes(KingdomCommands.refreshing(ctx -> decide(ctx, true)))))
+                .then(Commands.literal("deny").then(Commands.argument("name", StringArgumentType.word())
+                        .executes(KingdomCommands.refreshing(ctx -> decide(ctx, false)))))
+                .then(Commands.literal("war").then(Commands.argument("from", StringArgumentType.greedyString())
                         .executes(KingdomCommands.refreshing(WarManager::declare))))
                 .then(Commands.literal("peace").then(Commands.argument("target", StringArgumentType.greedyString())
                         .executes(KingdomCommands.refreshing(ctx -> negotiate(ctx, "peace")))))
@@ -344,6 +510,14 @@ public final class WarManager {
         }
         if (wars.book.warOf(from) != null || wars.book.warOf(targetKey) != null) {
             return EasyKingdoms.say(player, "already_at_war");
+        }
+        if (wars.book.surrenderOf(source.owner()) != null
+                || target != null && wars.book.surrenderOf(target.owner()) != null) {
+            return EasyKingdoms.say(player, "surrender_open");
+        }
+        if (target != null && WarConfig.instance.protectLastSettlement
+                && wars.book.isProtected(targetKey, target.owner(), ownedBy(server, target.owner()).size())) {
+            return EasyKingdoms.say(player, "protected");
         }
         if (wars.book.onCooldown(from, true)) return EasyKingdoms.say(player, "attack_cooldown");
         if (wars.book.onCooldown(targetKey, false)) return EasyKingdoms.say(player, "defense_cooldown");

@@ -92,5 +92,19 @@
   "message.mcaeasykingdoms.war_ended_peace": "Peace treaty between %s and %s.",
   "message.mcaeasykingdoms.war_ended_truce": "Truce between %s and %s.",
   "message.mcaeasykingdoms.offer_peace": "%s offers a peace treaty.",
-  "message.mcaeasykingdoms.offer_truce": "%s offers a truce."
+  "message.mcaeasykingdoms.offer_truce": "%s offers a truce.",
+  "screen.mcaeasykingdoms.waiting": "The winner is deciding about you.",
+  "screen.mcaeasykingdoms.keep_row": "Keep %s (%s people)?",
+  "screen.mcaeasykingdoms.keep": "Keep this",
+  "screen.mcaeasykingdoms.decision": "%s: keep all?",
+  "screen.mcaeasykingdoms.allow": "Allow",
+  "screen.mcaeasykingdoms.deny": "Only one",
+  "message.mcaeasykingdoms.capital_fallen": "The capital has fallen! Your kingdom is no more. Winner: %s",
+  "message.mcaeasykingdoms.decide_member": "Decide about %s: open the kingdom screen, War tab.",
+  "message.mcaeasykingdoms.choose_keep": "Choose the one settlement you keep: kingdom screen, War tab.",
+  "message.mcaeasykingdoms.kept": "You keep %s.",
+  "message.mcaeasykingdoms.allowed": "%s lets you keep your settlements in their kingdom.",
+  "message.mcaeasykingdoms.nothing_to_decide": "There is nothing to decide.",
+  "message.mcaeasykingdoms.surrender_open": "Not possible until the fate of the beaten kingdom is decided.",
+  "message.mcaeasykingdoms.protected": "This is the owner's last settlement, it cannot be attacked."
 }

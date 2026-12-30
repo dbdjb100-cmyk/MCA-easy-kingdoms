@@ -33,6 +33,16 @@ public final class WarBook {
         public long until; // wall clock time
     }
 
+    /** A member of a kingdom that lost its capital, and has not been dealt with yet. */
+    public static final class Surrender {
+        public String loser, loserName;
+        public String winner, winnerName;
+        public boolean awaitingWinner; // the winner decides if a simple member may keep everything
+        public long waitedMillis; // only grows while the one who has to decide is online
+    }
+
+    public final List<Surrender> surrenders = new ArrayList<>();
+    public final Map<String, String> lastKept = new HashMap<>(); // settlement -> owner
     public final List<War> wars = new ArrayList<>();
     public final List<Cooldown> cooldowns = new ArrayList<>();
     public final List<Treaty> treaties = new ArrayList<>();
@@ -44,6 +54,18 @@ public final class WarBook {
             if (w.source.equals(settlement) || w.target.equals(settlement)) return w;
         }
         return null;
+    }
+
+    public Surrender surrenderOf(String loser) {
+        for (Surrender s : surrenders) {
+            if (s.loser.equals(loser)) return s;
+        }
+        return null;
+    }
+
+    /** True for the only settlement a player was allowed to keep, as long as it stays the only one. */
+    public boolean isProtected(String settlement, String owner, int ownedCount) {
+        return ownedCount == 1 && owner.equals(lastKept.get(settlement));
     }
 
     public boolean onCooldown(String settlement, boolean attack) {

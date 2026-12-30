@@ -7,7 +7,9 @@ import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntConsumer;
 
 /**
  * Shows the kingdom and lets the player manage it. It decides nothing itself:
@@ -58,28 +60,29 @@ public class KingdomScreen extends Screen {
             top += ROW;
         }
 
-        int size = switch (tab) {
-            case 0 -> view.towns.size();
-            case 1 -> view.members.size();
-            case 2 -> view.candidates.size();
-            default -> view.wars.size() + attackRows();
-        };
-        int perPage = Math.max(1, (height - top - 52) / ROW);
-        int pages = Math.max(1, (size + perPage - 1) / perPage);
-        page = Math.min(page, pages - 1);
-
-        if (size == 0) label(left, top, 320, tr("empty." + tab));
-        for (int i = page * perPage; i < Math.min(size, (page + 1) * perPage); i++) {
-            int y = top + (i - page * perPage) * ROW;
-            switch (tab) {
-                case 0 -> townRow(view.towns.get(i), left, y);
-                case 1 -> memberRow(view.members.get(i), left, y);
-                case 2 -> candidateRow(view.candidates.get(i), left, y);
-                default -> {
-                    if (i < view.wars.size()) warRow(view.wars.get(i), left, y);
-                    else attackRow(view.towns.get(i - view.wars.size()), left, y);
+        // Every row is a little "draw me at height y"
+        List<IntConsumer> rows = new ArrayList<>();
+        switch (tab) {
+            case 0 -> view.towns.forEach(town -> rows.add(y -> townRow(town, left, y)));
+            case 1 -> view.members.forEach(member -> rows.add(y -> memberRow(member, left, y)));
+            case 2 -> view.candidates.forEach(candidate -> rows.add(y -> candidateRow(candidate, left, y)));
+            default -> {
+                if (view.waitingForWinner) rows.add(y -> label(left, y, 320, tr("waiting")));
+                if (view.mustKeep) view.towns.forEach(town -> rows.add(y -> keepRow(town, left, y)));
+                view.decisions.forEach(name -> rows.add(y -> decisionRow(name, left, y)));
+                view.wars.forEach(war -> rows.add(y -> warRow(war, left, y)));
+                if (view.canWar && view.targetName != null) {
+                    view.towns.forEach(town -> rows.add(y -> attackRow(town, left, y)));
                 }
             }
+        }
+        int perPage = Math.max(1, (height - top - 52) / ROW);
+        int pages = Math.max(1, (rows.size() + perPage - 1) / perPage);
+        page = Math.min(page, pages - 1);
+
+        if (rows.isEmpty()) label(left, top, 320, tr("empty." + tab));
+        for (int i = page * perPage; i < Math.min(rows.size(), (page + 1) * perPage); i++) {
+            rows.get(i).accept(top + (i - page * perPage) * ROW);
         }
 
         int bottom = height - 48;
@@ -126,8 +129,15 @@ public class KingdomScreen extends Screen {
         button(left + 218, y, 102, tr("invite_ruler"), () -> run("invitecoruler " + candidate.name));
     }
 
-    private int attackRows() {
-        return view.canWar && view.targetName != null ? view.towns.size() : 0;
+    private void keepRow(KingdomView.Town town, int left, int y) {
+        label(left, y, 210, tr("keep_row", town.name, town.population));
+        button(left + 214, y, 106, tr("keep"), () -> run("keep " + town.key));
+    }
+
+    private void decisionRow(String name, int left, int y) {
+        label(left, y, 156, tr("decision", name));
+        button(left + 160, y, 78, tr("allow"), () -> run("allow " + name));
+        button(left + 242, y, 78, tr("deny"), () -> run("deny " + name));
     }
 
     private void warRow(KingdomView.WarInfo war, int left, int y) {
