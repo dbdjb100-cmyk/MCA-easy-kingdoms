@@ -213,7 +213,7 @@ public final class WarManager {
 
         Optional<Village> village = KingdomCommands.villageByKey(server, key);
         if (village.isEmpty()) return;
-        BlockPos center = new BlockPos(village.get().getCenter());
+        BlockPos center = BlockPos.ZERO.offset(village.get().getCenter());
         if (!level.isLoaded(center)) return;
         // Next to the bell if there is one, otherwise in the middle of the village
         BlockPos spot = level.getPoiManager()
