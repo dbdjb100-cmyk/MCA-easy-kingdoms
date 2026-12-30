@@ -39,17 +39,17 @@ public class KingdomScreen extends Screen {
         int left = width / 2 - 160;
 
         label(left, 8, 320, view.name.isEmpty() ? tr("no_kingdom") : tr("name", view.name));
-        String[] tabs = {"towns", "members", "invite"};
+        String[] tabs = {"towns", "members", "invite", "war"};
         for (int i = 0; i < tabs.length; i++) {
             int index = i;
-            Button button = button(left + i * 82, 22, 80, tr("tab." + tabs[i]), () -> {
+            Button button = button(left + i * 68, 22, 66, tr("tab." + tabs[i]), () -> {
                 tab = index;
                 page = 0;
                 rebuildWidgets();
             });
             button.active = tab != i;
         }
-        button(left + 260, 22, 60, tr("close"), this::onClose);
+        button(left + 272, 22, 48, tr("close"), this::onClose);
 
         int top = 48;
         if (view.invitedTo != null) {
@@ -61,7 +61,8 @@ public class KingdomScreen extends Screen {
         int size = switch (tab) {
             case 0 -> view.towns.size();
             case 1 -> view.members.size();
-            default -> view.candidates.size();
+            case 2 -> view.candidates.size();
+            default -> view.wars.size() + attackRows();
         };
         int perPage = Math.max(1, (height - top - 52) / ROW);
         int pages = Math.max(1, (size + perPage - 1) / perPage);
@@ -73,7 +74,11 @@ public class KingdomScreen extends Screen {
             switch (tab) {
                 case 0 -> townRow(view.towns.get(i), left, y);
                 case 1 -> memberRow(view.members.get(i), left, y);
-                default -> candidateRow(view.candidates.get(i), left, y);
+                case 2 -> candidateRow(view.candidates.get(i), left, y);
+                default -> {
+                    if (i < view.wars.size()) warRow(view.wars.get(i), left, y);
+                    else attackRow(view.towns.get(i - view.wars.size()), left, y);
+                }
             }
         }
 
@@ -119,6 +124,23 @@ public class KingdomScreen extends Screen {
             button(left + 124, y, 90, tr("invite_member"), () -> run("invite " + candidate.name));
         }
         button(left + 218, y, 102, tr("invite_ruler"), () -> run("invitecoruler " + candidate.name));
+    }
+
+    private int attackRows() {
+        return view.canWar && view.targetName != null ? view.towns.size() : 0;
+    }
+
+    private void warRow(KingdomView.WarInfo war, int left, int y) {
+        label(left, y, 210, tr("war", war.sourceName, war.sourceHp, war.targetName, war.targetHp, war.minutesLeft));
+        if (!view.ruler) return;
+        // A check mark: somebody has already offered it
+        button(left + 214, y, 52, titled("peace", war.offer.equals("peace")), () -> run("peace " + war.target));
+        button(left + 268, y, 52, titled("truce", war.offer.equals("truce")), () -> run("truce " + war.target));
+    }
+
+    private void attackRow(KingdomView.Town from, int left, int y) {
+        label(left, y, 210, tr("attack_from", view.targetName, from.name));
+        button(left + 214, y, 106, tr("declare"), () -> run("war " + from.key));
     }
 
     private Component titled(String title, boolean has) {

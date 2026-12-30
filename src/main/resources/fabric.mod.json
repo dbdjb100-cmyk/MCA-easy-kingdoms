@@ -6,6 +6,7 @@
   "description": "Build a kingdom out of MCA Reborn villages.",
   "license": "GPL-3.0",
   "environment": "*",
+  "mixins": ["mcaeasykingdoms.mixins.json"],
   "entrypoints": {
     "main": ["io.github.dbdjb100cmyk.easykingdoms.EasyKingdoms"],
     "client": ["io.github.dbdjb100cmyk.easykingdoms.client.EasyKingdomsClient"]

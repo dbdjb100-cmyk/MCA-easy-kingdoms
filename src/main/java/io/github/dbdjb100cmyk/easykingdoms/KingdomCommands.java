@@ -61,7 +61,7 @@ final class KingdomCommands {
     }
 
     /** Runs the command, then updates the kingdom screen if the player has it open. */
-    private static Command<CommandSourceStack> refreshing(Command<CommandSourceStack> command) {
+    static Command<CommandSourceStack> refreshing(Command<CommandSourceStack> command) {
         return ctx -> {
             int result = command.run(ctx);
             sendState(ctx.getSource().getPlayerOrException(), false);
@@ -120,6 +120,30 @@ final class KingdomCommands {
             candidate.name = other.getName().getString();
             candidate.member = k != null && k.members.containsKey(id);
             view.candidates.add(candidate);
+        }
+
+        // War tab
+        view.canWar = kingdoms.book.canStartWar(me);
+        Optional<Village> here = EasyKingdoms.villageOf(player);
+        if (here.isPresent()) {
+            Settlements.Entry entry = Settlements.get(server).find(EasyKingdoms.keyOf(player, here.get()));
+            if (entry == null || !entry.owner().equals(me) && !kingdoms.book.sameKingdom(me, entry.owner())) {
+                view.targetName = here.get().getName();
+            }
+        }
+        for (WarBook.War war : Wars.get(server).book.wars) {
+            boolean mine = view.towns.stream().anyMatch(t -> t.key.equals(war.source) || t.key.equals(war.target));
+            if (!mine) continue;
+            KingdomView.WarInfo info = new KingdomView.WarInfo();
+            info.target = war.target;
+            info.sourceName = war.sourceName;
+            info.targetName = war.targetName;
+            info.sourceHp = (int) Math.ceil(war.sourceHp);
+            info.targetHp = (int) Math.ceil(war.targetHp);
+            info.minutesLeft = (int) Math.ceil(
+                    (WarConfig.instance.warDurationMinutes * 60_000L - war.elapsedMillis) / 60_000.0);
+            info.offer = war.offer;
+            view.wars.add(info);
         }
 
         ServerPlayNetworking.send(player, new StatePayload(new Gson().toJson(view)));
@@ -194,7 +218,9 @@ final class KingdomCommands {
         if (!kingdoms.book.isRuler(me)) return EasyKingdoms.say(player, "ruler_only");
 
         KingdomBook.Kingdom k = kingdoms.book.getOrFound(me, player.getName().getString());
-        // TODO: refuse while the kingdom is at war
+        boolean atWar = Settlements.get(server).entries().entrySet().stream().anyMatch(e ->
+                k.members.containsKey(e.getValue().owner()) && Wars.get(server).book.warOf(e.getKey()) != null);
+        if (atWar) return EasyKingdoms.say(player, "capital_war");
         k.capital = key;
         kingdoms.setDirty();
         tell(server, k, "capital_set", village.get().getName());

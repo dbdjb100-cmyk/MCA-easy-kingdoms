@@ -6,6 +6,8 @@ import net.conczin.mca.resources.Tasks;
 import net.conczin.mca.server.world.data.Village;
 import net.conczin.mca.server.world.data.VillageManager;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.world.InteractionResult;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -21,6 +23,10 @@ public class EasyKingdoms implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        WarConfig.load();
+        // Nobody may take the banner off a war flag
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
+                !level.isClientSide() && WarManager.isFlag(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
         // The only message we send to the client: the contents of the kingdom screen
         PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -30,10 +36,12 @@ public class EasyKingdoms implements ModInitializer {
                         .then(Commands.literal("info").executes(EasyKingdoms::info))
                         .then(Commands.literal("list").executes(EasyKingdoms::list));
             KingdomCommands.addTo(root);
+            WarManager.addTo(root);
             dispatcher.register(root);
         });
         // Every 5 seconds: has somebody earned a capital, or lost it?
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (server.getTickCount() % 20 == 0) WarManager.tick(server);
             if (server.getTickCount() % 100 == 0) KingdomCommands.updateCapitals(server);
         });
     }
@@ -56,6 +64,8 @@ public class EasyKingdoms implements ModInitializer {
         Settlements data = Settlements.get(ctx.getSource().getServer());
         String key = keyOf(player, village);
         Settlements.Entry entry = data.find(key);
+
+        if (Wars.get(ctx.getSource().getServer()).book.warOf(key) != null) return say(player, "already_at_war");
 
         String me = player.getUUID().toString();
         ServerPlayer owner = null;

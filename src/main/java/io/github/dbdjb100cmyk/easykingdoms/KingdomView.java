@@ -16,6 +16,20 @@ public final class KingdomView {
     public final List<Town> towns = new ArrayList<>();
     public final List<Candidate> candidates = new ArrayList<>(); // online players who can be invited
 
+    public boolean canWar;
+    public String targetName; // village the player stands in, if it could be attacked
+    public final List<WarInfo> wars = new ArrayList<>();
+
+    public static final class WarInfo {
+        public String target;
+        public String sourceName;
+        public String targetName;
+        public int sourceHp;
+        public int targetHp;
+        public int minutesLeft;
+        public String offer;
+    }
+
     public static final class Member {
         public String name;
         public boolean ruler;
