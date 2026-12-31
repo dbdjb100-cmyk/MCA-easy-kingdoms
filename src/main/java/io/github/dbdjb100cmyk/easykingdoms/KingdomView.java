@@ -26,7 +26,27 @@ public final class KingdomView {
     public String targetName; // village the player stands in, if it could be attacked
     public final List<WarInfo> wars = new ArrayList<>();
 
+    public boolean mustRebel; // may only leave by rebelling
+    public final List<RebellionInfo> rebellions = new ArrayList<>();
+
+    public static final class RebellionInfo {
+        public String target;
+        public String rebelName;
+        public String capitalName;
+        public int capitalHp;
+        public int minutesLeft;
+        public String offer;
+        public final List<FlagInfo> towns = new ArrayList<>();
+    }
+
+    public static final class FlagInfo {
+        public String name;
+        public int hp;
+    }
+
     public static final class Province {
+        public boolean bound;
+        public boolean canSetSecession;
         public String name; // "kingdom" or the name of the province lord
         public final List<Relation> relations = new ArrayList<>();
     }

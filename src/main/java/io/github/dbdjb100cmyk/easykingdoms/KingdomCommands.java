@@ -60,6 +60,8 @@ final class KingdomCommands {
                                 .then(Commands.argument("status", StringArgumentType.word())
                                         .then(Commands.argument("player", EntityArgument.player())
                                                 .executes(refreshing(KingdomCommands::relation))))))
+                .then(Commands.literal("secession").then(Commands.argument("name", StringArgumentType.word())
+                        .executes(refreshing(KingdomCommands::secession))))
                 .then(Commands.literal("leave").executes(refreshing(KingdomCommands::leave)))
                 .then(Commands.literal("name").then(Commands.argument("text", StringArgumentType.greedyString())
                         .executes(refreshing(KingdomCommands::rename))));
@@ -142,6 +144,10 @@ final class KingdomCommands {
         for (var province : provinces.entrySet()) {
             KingdomView.Province shown = new KingdomView.Province();
             shown.name = province.getKey();
+            if (k != null && !province.getValue().isEmpty()) {
+                shown.bound = k.bound.contains(province.getValue());
+                shown.canSetSecession = kingdoms.book.canSetSecession(me, province.getValue());
+            }
             for (ServerPlayer other : server.getPlayerList().getPlayers()) {
                 String id = other.getUUID().toString();
                 if (id.equals(me) || k != null && k.members.containsKey(id)) continue;
@@ -155,6 +161,27 @@ final class KingdomCommands {
         }
 
         // War tab
+        view.mustRebel = kingdoms.book.isBound(me) && !WarManager.ownedBy(server, me).isEmpty();
+        for (WarBook.Rebellion r : Wars.get(server).book.rebellions) {
+            Settlements.Entry capital = Settlements.get(server).find(r.capital.key);
+            boolean realm = capital != null && kingdoms.book.sameKingdom(me, capital.owner());
+            if (!r.rebel.equals(me) && !realm) continue;
+            KingdomView.RebellionInfo info = new KingdomView.RebellionInfo();
+            info.target = r.capital.key;
+            info.rebelName = r.rebelName;
+            info.capitalName = r.capital.name;
+            info.capitalHp = (int) Math.ceil(r.capital.hp);
+            info.minutesLeft = (int) Math.ceil(
+                    (WarConfig.instance.warDurationMinutes * 60_000L - r.elapsedMillis) / 60_000.0);
+            info.offer = r.offer;
+            for (WarBook.Flag town : r.towns) {
+                KingdomView.FlagInfo flag = new KingdomView.FlagInfo();
+                flag.name = town.name;
+                flag.hp = (int) Math.ceil(town.hp);
+                info.towns.add(flag);
+            }
+            view.rebellions.add(info);
+        }
         for (WarBook.Surrender s : Wars.get(server).book.surrenders) {
             if (s.awaitingWinner && s.winner.equals(me)) view.decisions.add(s.loserName);
             if (s.loser.equals(me)) {
@@ -258,7 +285,7 @@ final class KingdomCommands {
 
         KingdomBook.Kingdom k = kingdoms.book.getOrFound(me, player.getName().getString());
         boolean atWar = Settlements.get(server).entries().entrySet().stream().anyMatch(e ->
-                k.members.containsKey(e.getValue().owner()) && Wars.get(server).book.warOf(e.getKey()) != null);
+                k.members.containsKey(e.getValue().owner()) && Wars.get(server).book.busy(e.getKey()));
         if (atWar) return EasyKingdoms.say(player, "capital_war");
         k.capital = key;
         kingdoms.setDirty();
@@ -299,6 +326,10 @@ final class KingdomCommands {
         KingdomBook.Kingdom k = invite == null ? null : kingdoms.book.of(invite.inviter());
         // The inviter must still be a ruler
         if (k == null || !k.rulers.contains(invite.inviter())) return EasyKingdoms.say(player, "no_invite");
+        if (WarManager.inRebellion(server, me) || WarManager.inRebellion(server, invite.inviter())
+                && Wars.get(server).book.rebellions.stream().anyMatch(r -> r.rebel.equals(invite.inviter()))) {
+            return EasyKingdoms.say(player, "in_rebellion");
+        }
         if (!kingdoms.book.join(k, me, player.getName().getString(), invite.asRuler())) {
             return EasyKingdoms.say(player, "leave_first");
         }
@@ -329,6 +360,8 @@ final class KingdomCommands {
         String target = memberByName(k, name);
         if (target == null) return EasyKingdoms.say(player, "no_such_member");
         if (k.rulers.contains(target)) return EasyKingdoms.say(player, "cannot_kick_ruler");
+
+        if (WarManager.inRebellion(server, target)) return EasyKingdoms.say(player, "in_rebellion");
 
         tell(server, k, "kicked", k.members.get(target));
         kingdoms.book.remove(target);
@@ -382,6 +415,25 @@ final class KingdomCommands {
         return 1;
     }
 
+    /** Switches whether a member's province may leave freely or only by rebelling. */
+    private static int secession(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        Kingdoms kingdoms = Kingdoms.get(server);
+        String me = player.getUUID().toString();
+
+        KingdomBook.Kingdom k = kingdoms.book.of(me);
+        String member = k == null ? null : memberByName(k, StringArgumentType.getString(ctx, "name"));
+        if (member == null || !kingdoms.book.canSetSecession(me, member)) {
+            return EasyKingdoms.say(player, "need_diplomat");
+        }
+        boolean bound = !k.bound.remove(member);
+        if (bound) k.bound.add(member);
+        kingdoms.setDirty();
+        tell(server, k, bound ? "secession_bound" : "secession_free", k.members.get(member));
+        return 1;
+    }
+
     private static int leave(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         MinecraftServer server = ctx.getSource().getServer();
@@ -390,6 +442,10 @@ final class KingdomCommands {
 
         KingdomBook.Kingdom k = kingdoms.book.of(me);
         if (k == null || k.members.size() == 1) return EasyKingdoms.say(player, "nothing_to_leave");
+        if (WarManager.inRebellion(server, me)) return EasyKingdoms.say(player, "in_rebellion");
+        if (kingdoms.book.isBound(me) && !WarManager.ownedBy(server, me).isEmpty()) {
+            return EasyKingdoms.say(player, "must_rebel");
+        }
         tell(server, k, "left", player.getName().getString());
         kingdoms.book.remove(me);
         kingdoms.setDirty();

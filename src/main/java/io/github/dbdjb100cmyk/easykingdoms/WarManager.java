@@ -39,8 +39,12 @@ import java.util.UUID;
 
 /** Everything that happens during a war. */
 public final class WarManager {
-    /** Who fights on which side right now. Rebuilt every second, only for wars that are not paused. */
-    private record Front(WarBook.War war, Set<UUID> attackers, Set<UUID> defenders) {}
+    /**
+     * Who fights on which side right now: a war or a rebellion. Side A is the attacker or the
+     * rebel. Rebuilt every second, only for fights that are not paused.
+     */
+    private record Front(Object fight, Set<String> townsA, Set<String> townsB,
+                         Set<String> flagsA, Set<String> flagsB, Set<UUID> sideA, Set<UUID> sideB) {}
 
     private static List<Front> fronts = List.of();
     private static MinecraftServer activeServer;
@@ -55,61 +59,63 @@ public final class WarManager {
         String home = homeKey(villager);
         if (target instanceof ServerPlayer player && Protection.isHostileVisitor(home, player)) return true;
         for (Front f : fronts) {
-            boolean attackerSide = f.war.source.equals(home);
-            if (!attackerSide && !f.war.target.equals(home)) continue;
-            String enemyTown = attackerSide ? f.war.target : f.war.source;
-            String enemyFlag = attackerSide ? f.war.targetFlag : f.war.sourceFlag;
-            Set<UUID> enemies = attackerSide ? f.defenders : f.attackers;
+            boolean sideA = f.townsA.contains(home);
+            if (!sideA && !f.townsB.contains(home)) continue;
+            Set<String> enemyTowns = sideA ? f.townsB : f.townsA;
+            Set<String> enemyFlags = sideA ? f.flagsB : f.flagsA;
+            Set<UUID> enemies = sideA ? f.sideB : f.sideA;
 
             if (target instanceof ServerPlayer player) return enemies.contains(player.getUUID());
-            if (target instanceof VillagerEntityMCA other) return other.isGuard() && enemyTown.equals(homeKey(other));
-            return target instanceof ArmorStand && target.getUUID().toString().equals(enemyFlag);
+            if (target instanceof VillagerEntityMCA other) return other.isGuard() && enemyTowns.contains(homeKey(other));
+            return target instanceof ArmorStand && enemyFlags.contains(target.getUUID().toString());
         }
         return false;
     }
 
-    /** True if the player is on the other side of a running war of this settlement. */
+    /** True if the player is on the other side of a running fight of this settlement. */
     static boolean fightsAgainst(UUID player, String settlement) {
-        return fronts.stream().anyMatch(f -> f.war.target.equals(settlement) && f.attackers.contains(player)
-                || f.war.source.equals(settlement) && f.defenders.contains(player));
+        return fronts.stream().anyMatch(f -> f.townsB.contains(settlement) && f.sideA.contains(player)
+                || f.townsA.contains(settlement) && f.sideB.contains(player));
     }
 
     /** Returns null if the armor stand is not a war flag, otherwise whether the hit counted. */
     public static Boolean hitFlag(ArmorStand stand, DamageSource source, float damage) {
-        if (activeServer == null) return null;
+        if (activeServer == null || !isFlag(stand)) return null;
         String id = stand.getUUID().toString();
         Wars wars = Wars.get(activeServer);
-        for (WarBook.War war : wars.book.wars) {
-            boolean isSource = war.sourceFlag.equals(id);
-            if (!isSource && !war.targetFlag.equals(id)) continue;
+        Entity by = source.getEntity();
 
-            Entity by = source.getEntity();
-            for (Front f : fronts) {
-                if (f.war != war || by == null) continue;
-                boolean enemy;
-                if (by instanceof ServerPlayer player) {
-                    enemy = (isSource ? f.defenders : f.attackers).contains(player.getUUID());
-                } else {
-                    enemy = by instanceof VillagerEntityMCA guard && guard.isGuard()
-                            && (isSource ? war.target : war.source).equals(homeKey(guard));
-                }
-                if (!enemy) return false;
-                float hit = Math.min(damage, 20); // no one-hit kills
-                if (isSource) war.sourceHp = Math.max(0, war.sourceHp - hit);
-                else war.targetHp = Math.max(0, war.targetHp - hit);
-                wars.setDirty();
-                return true;
+        for (Front f : fronts) {
+            boolean flagOfA = f.flagsA.contains(id);
+            if (by == null || !flagOfA && !f.flagsB.contains(id)) continue;
+            boolean enemy;
+            if (by instanceof ServerPlayer player) {
+                enemy = (flagOfA ? f.sideB : f.sideA).contains(player.getUUID());
+            } else {
+                enemy = by instanceof VillagerEntityMCA guard && guard.isGuard()
+                        && (flagOfA ? f.townsB : f.townsA).contains(homeKey(guard));
             }
-            return false; // paused: the flag cannot be damaged
+            if (!enemy) return false;
+            float hit = Math.min(damage, 20); // no one-hit kills
+            if (f.fight instanceof WarBook.War war) {
+                if (flagOfA) war.sourceHp = Math.max(0, war.sourceHp - hit);
+                else war.targetHp = Math.max(0, war.targetHp - hit);
+            } else {
+                WarBook.Flag flag = wars.book.rebellionFlag(id);
+                if (flag != null) flag.hp = Math.max(0, flag.hp - hit);
+            }
+            wars.setDirty();
+            return true;
         }
-        return null;
+        return false; // paused: the flag cannot be damaged
     }
 
     public static boolean isFlag(Entity entity) {
         if (activeServer == null) return false;
         String id = entity.getUUID().toString();
-        return Wars.get(activeServer).book.wars.stream()
-                .anyMatch(w -> w.sourceFlag.equals(id) || w.targetFlag.equals(id));
+        WarBook book = Wars.get(activeServer).book;
+        return book.wars.stream().anyMatch(w -> w.sourceFlag.equals(id) || w.targetFlag.equals(id))
+                || book.rebellionFlag(id) != null;
     }
 
     private static String homeKey(VillagerEntityMCA villager) {
@@ -161,9 +167,11 @@ public final class WarManager {
                 Set<UUID> attackers = side(kingdoms, war.attacker);
                 attackers.addAll(side(kingdoms, source.owner()));
                 Set<UUID> defenders = target == null ? new HashSet<>() : side(kingdoms, target.owner());
-                active.add(new Front(war, attackers, defenders));
+                active.add(new Front(war, Set.of(war.source), Set.of(war.target),
+                        Set.of(war.sourceFlag), Set.of(war.targetFlag), attackers, defenders));
             }
         }
+        tickRebellions(server, wars, passed, active);
         fronts = active;
 
         for (WarBook.Cooldown cooldown : List.copyOf(book.cooldowns)) {
@@ -205,49 +213,55 @@ public final class WarManager {
         return null;
     }
 
-    /** A flag is an armor stand wearing a banner. It appears as soon as its area is loaded. */
     private static void placeOrUpdateFlag(MinecraftServer server, Wars wars, WarBook.War war, boolean isSource) {
-        String key = isSource ? war.source : war.target;
-        String flag = isSource ? war.sourceFlag : war.targetFlag;
+        String id = isSource ? war.sourceFlag : war.targetFlag;
+        String placed = flag(server, isSource ? war.source : war.target, id,
+                isSource ? war.sourceName : war.targetName, isSource ? war.sourceHp : war.targetHp,
+                isSource ? war.sourceMax : war.targetMax, isSource ? DyeColor.RED : DyeColor.BLUE);
+        if (placed.equals(id)) return;
+        if (isSource) war.sourceFlag = placed;
+        else war.targetFlag = placed;
+        wars.setDirty();
+    }
+
+    /**
+     * A flag is an armor stand wearing a banner. It appears as soon as its area is loaded.
+     * Returns the id of the flag, "" if it could not be placed yet.
+     */
+    private static String flag(MinecraftServer server, String key, String id, String town,
+                               float hp, float max, DyeColor color) {
         ServerLevel level = levelOf(server, key);
-        if (level == null) return;
+        if (level == null) return id;
+        Component name = Component.literal("⚑ " + town + " " + (int) Math.ceil(hp) + "/" + (int) max);
 
-        float hp = isSource ? war.sourceHp : war.targetHp;
-        float max = isSource ? war.sourceMax : war.targetMax;
-        Component name = Component.literal("⚑ " + (isSource ? war.sourceName : war.targetName)
-                + " " + (int) Math.ceil(hp) + "/" + (int) max);
-
-        if (!flag.isEmpty()) {
-            Entity stand = level.getEntity(UUID.fromString(flag));
+        if (!id.isEmpty()) {
+            Entity stand = level.getEntity(UUID.fromString(id));
             if (stand != null) stand.setCustomName(name);
-            return;
+            return id;
         }
 
         Optional<Village> village = KingdomCommands.villageByKey(server, key);
-        if (village.isEmpty()) return;
+        if (village.isEmpty()) return id;
         BlockPos center = BlockPos.ZERO.offset(village.get().getCenter());
-        if (!level.isLoaded(center)) return;
+        if (!level.isLoaded(center)) return id;
         // Next to the bell if there is one, otherwise in the middle of the village
         BlockPos spot = level.getPoiManager()
                 .findClosest(type -> type.is(PoiTypes.MEETING), center, 96, PoiManager.Occupancy.ANY)
                 .map(bell -> bell.offset(2, 0, 0))
                 .orElse(center);
-        if (!level.isLoaded(spot)) return;
+        if (!level.isLoaded(spot)) return id;
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spot.getX(), spot.getZ());
 
         ArmorStand stand = EntityTypes.ARMOR_STAND.create(level, EntitySpawnReason.EVENT);
-        if (stand == null) return;
+        if (stand == null) return id;
         stand.snapTo(spot.getX() + 0.5, y, spot.getZ() + 0.5);
-        stand.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.BANNER.pick(isSource ? DyeColor.RED : DyeColor.BLUE)));
+        stand.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.BANNER.pick(color)));
         stand.setNoGravity(true);
         stand.setGlowingTag(true);
         stand.setCustomName(name);
         stand.setCustomNameVisible(true);
         level.addFreshEntity(stand);
-
-        if (isSource) war.sourceFlag = stand.getUUID().toString();
-        else war.targetFlag = stand.getUUID().toString();
-        wars.setDirty();
+        return stand.getUUID().toString();
     }
 
     private static void removeOldFlags(MinecraftServer server, Wars wars) {
@@ -312,7 +326,7 @@ public final class WarManager {
     // ----- after a capital fell -----
 
     /** The settlements a player owns, by key. A copy, so owners can be changed while going through it. */
-    private static Map<String, Settlements.Entry> ownedBy(MinecraftServer server, String player) {
+    static Map<String, Settlements.Entry> ownedBy(MinecraftServer server, String player) {
         Map<String, Settlements.Entry> owned = new LinkedHashMap<>();
         Settlements.get(server).entries().forEach((key, entry) -> {
             if (entry.owner().equals(player)) owned.put(key, entry);
@@ -467,10 +481,225 @@ public final class WarManager {
         }
     }
 
+    // ----- rebellions -----
+
+    /** The rebel lord and whoever holds the capital. */
+    static boolean inRebellion(MinecraftServer server, String player) {
+        for (WarBook.Rebellion r : Wars.get(server).book.rebellions) {
+            Settlements.Entry capital = Settlements.get(server).find(r.capital.key);
+            if (r.rebel.equals(player) || capital != null && capital.owner().equals(player)) return true;
+        }
+        return false;
+    }
+
+    private static void tickRebellions(MinecraftServer server, Wars wars, long passed, List<Front> active) {
+        Settlements settlements = Settlements.get(server);
+        KingdomBook kingdoms = Kingdoms.get(server).book;
+
+        for (WarBook.Rebellion r : List.copyOf(wars.book.rebellions)) {
+            Settlements.Entry capital = settlements.find(r.capital.key);
+            if (capital == null || capital.owner().equals(r.rebel)) {
+                finish(server, wars, r, WarBook.Ending.TRUCE);
+                continue;
+            }
+            // Nobody can lose a settlement while offline
+            boolean paused = !online(server, r.rebel) || !online(server, capital.owner());
+            if (!paused) r.elapsedMillis += passed;
+            wars.setDirty();
+
+            Set<String> towns = new HashSet<>();
+            Set<String> flags = new HashSet<>();
+            for (WarBook.Flag town : r.towns) {
+                if (town.fallen()) {
+                    if (!town.entity.isEmpty()) {
+                        wars.book.oldFlags.add(town.entity);
+                        town.entity = "";
+                        announceRebellion(server, r, "rebel_town_fallen", town.name);
+                    }
+                    continue;
+                }
+                town.entity = flag(server, town.key, town.entity, town.name, town.hp, town.max, DyeColor.RED);
+                towns.add(town.key);
+                flags.add(town.entity);
+            }
+            WarBook.Flag flag = r.capital;
+            flag.entity = flag(server, flag.key, flag.entity, flag.name, flag.hp, flag.max, DyeColor.BLUE);
+
+            WarBook.Ending ending = WarBook.endingOf(r, WarConfig.instance.warDurationMinutes * 60_000L);
+            if (ending != null) {
+                finish(server, wars, r, ending);
+            } else if (!paused) {
+                active.add(new Front(r, towns, Set.of(flag.key), flags, Set.of(flag.entity),
+                        new HashSet<>(Set.of(UUID.fromString(r.rebel))), side(kingdoms, capital.owner())));
+            }
+        }
+    }
+
+    /** The ruler with the settlement closest to the lost one; the lord of the capital if none is near. */
+    private static Map.Entry<String, String> nearestRuler(MinecraftServer server, KingdomBook.Kingdom k,
+                                                          String lost, Settlements.Entry capital) {
+        String dimension = lost.substring(0, lost.lastIndexOf('#') + 1);
+        Optional<Village> village = KingdomCommands.villageByKey(server, lost);
+        String best = capital.owner();
+        double distance = Double.MAX_VALUE;
+        if (k != null && village.isPresent()) {
+            for (var e : Settlements.get(server).entries().entrySet()) {
+                if (!k.rulers.contains(e.getValue().owner()) || !e.getKey().startsWith(dimension)) continue;
+                Optional<Village> other = KingdomCommands.villageByKey(server, e.getKey());
+                if (other.isEmpty()) continue;
+                double d = village.get().getCenter().distSqr(other.get().getCenter());
+                if (d < distance) {
+                    distance = d;
+                    best = e.getValue().owner();
+                }
+            }
+        }
+        String name = k == null || !k.members.containsKey(best) ? capital.ownerName() : k.members.get(best);
+        return Map.entry(best, name);
+    }
+
+    /** Lost settlements go to the closest ruler, the standing ones stay with the lord. */
+    private static void finish(MinecraftServer server, Wars wars, WarBook.Rebellion r, WarBook.Ending ending) {
+        Settlements settlements = Settlements.get(server);
+        Kingdoms kingdoms = Kingdoms.get(server);
+        Settlements.Entry capital = settlements.find(r.capital.key);
+        KingdomBook.Kingdom realm = capital == null ? null : kingdoms.book.of(capital.owner());
+
+        announceRebellion(server, r, "rebellion_" + ending.name().toLowerCase(java.util.Locale.ROOT), r.rebelName);
+        wars.book.rebellions.remove(r);
+        fronts = fronts.stream().filter(f -> f.fight != r).toList();
+        if (!r.capital.entity.isEmpty()) wars.book.oldFlags.add(r.capital.entity);
+
+        long now = System.currentTimeMillis();
+        for (WarBook.Flag town : r.towns) {
+            if (!town.entity.isEmpty()) wars.book.oldFlags.add(town.entity);
+            Settlements.Entry entry = settlements.find(town.key);
+            if (entry == null || !entry.owner().equals(r.rebel)) continue;
+            if (town.fallen() && capital != null) {
+                var ruler = nearestRuler(server, realm, town.key, capital);
+                settlements.put(town.key, new Settlements.Entry(ruler.getKey(), ruler.getValue(), entry.villageName(), true));
+            } else if (ending == WarBook.Ending.PEACE) {
+                wars.book.addTreaty(town.key, r.capital.key, now + WarConfig.instance.peaceTreatyMinutes * 60_000L);
+            } else if (ending == WarBook.Ending.TIMEOUT) {
+                wars.book.addCooldown(town.key, true);
+            }
+        }
+        if (ending == WarBook.Ending.TIMEOUT) wars.book.addCooldown(r.capital.key, false);
+
+        if (!ending.independent() && realm != null
+                && kingdoms.book.join(realm, r.rebel, r.rebelName, false)) {
+            realm.bound.add(r.rebel);
+            if (r.wasCommander) realm.commanders.add(r.rebel);
+            if (r.wasDiplomat) realm.diplomats.add(r.rebel);
+        }
+        kingdoms.setDirty();
+
+        if (ending == WarBook.Ending.VICTORY && capital != null) {
+            settlements.put(r.capital.key,
+                    new Settlements.Entry(r.rebel, r.rebelName, capital.villageName(), true));
+            if (realm != null) capitalFallen(server, wars, realm, r.rebel, r.rebelName);
+        }
+        wars.setDirty();
+        removeOldFlags(server, wars);
+        KingdomCommands.updateCapitals(server);
+    }
+
+    private static void announceRebellion(MinecraftServer server, WarBook.Rebellion r, String key, Object... args) {
+        Set<UUID> people = new HashSet<>(Set.of(UUID.fromString(r.rebel)));
+        Settlements.Entry capital = Settlements.get(server).find(r.capital.key);
+        if (capital != null) people.addAll(side(Kingdoms.get(server).book, capital.owner()));
+        for (UUID id : people) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null) EasyKingdoms.say(player, key, args);
+        }
+    }
+
+    private static WarBook.Flag newFlag(String key, Village village, String name) {
+        WarBook.Flag flag = new WarBook.Flag();
+        flag.key = key;
+        flag.name = name;
+        flag.max = flag.hp = WarConfig.instance.flagBaseHealth
+                + WarConfig.instance.flagHealthPerVillager * village.getPopulation();
+        return flag;
+    }
+
+    private static int rebel(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        String me = player.getUUID().toString();
+        Kingdoms kingdoms = Kingdoms.get(server);
+        Settlements settlements = Settlements.get(server);
+        Wars wars = Wars.get(server);
+
+        if (!kingdoms.book.isBound(me)) return EasyKingdoms.say(player, "no_need_to_rebel");
+        KingdomBook.Kingdom k = kingdoms.book.of(me);
+        Map<String, Settlements.Entry> owned = ownedBy(server, me);
+        if (owned.isEmpty()) return EasyKingdoms.say(player, "no_province");
+        Settlements.Entry capital = k.capital.isEmpty() ? null : settlements.find(k.capital);
+        if (capital == null) return EasyKingdoms.say(player, "no_capital");
+        if (capital.owner().equals(me)) return EasyKingdoms.say(player, "capital_is_yours");
+        if (!online(server, capital.owner())) return EasyKingdoms.say(player, "owner_offline");
+        if (wars.book.surrenderOf(me) != null || wars.book.surrenderOf(capital.owner()) != null) {
+            return EasyKingdoms.say(player, "surrender_open");
+        }
+        Optional<Village> seat = KingdomCommands.villageByKey(server, k.capital);
+        if (seat.isEmpty() || wars.book.busy(k.capital)) return EasyKingdoms.say(player, "already_at_war");
+
+        WarBook.Rebellion r = new WarBook.Rebellion();
+        r.rebel = me;
+        r.rebelName = player.getName().getString();
+        r.capital = newFlag(k.capital, seat.get(), capital.villageName());
+        for (var e : owned.entrySet()) {
+            Optional<Village> village = KingdomCommands.villageByKey(server, e.getKey());
+            if (village.isEmpty() || wars.book.busy(e.getKey())) return EasyKingdoms.say(player, "already_at_war");
+            if (wars.book.onCooldown(e.getKey(), true)) return EasyKingdoms.say(player, "attack_cooldown");
+            if (wars.book.atPeace(e.getKey(), k.capital, System.currentTimeMillis())) {
+                return EasyKingdoms.say(player, "at_peace");
+            }
+            r.towns.add(newFlag(e.getKey(), village.get(), e.getValue().villageName()));
+        }
+
+        r.wasCommander = k.commanders.contains(me);
+        r.wasDiplomat = k.diplomats.contains(me);
+        // The province is on its own while it fights
+        kingdoms.book.remove(me);
+        kingdoms.setDirty();
+        wars.book.rebellions.add(r);
+        wars.setDirty();
+        announceRebellion(server, r, "rebellion_started", r.rebelName);
+        return 1;
+    }
+
+    private static int negotiateRebellion(ServerPlayer player, MinecraftServer server, String key, String kind) {
+        Wars wars = Wars.get(server);
+        WarBook.Rebellion r = wars.book.rebellionOf(key);
+        if (r == null) return EasyKingdoms.say(player, "no_war");
+        String me = player.getUUID().toString();
+        KingdomBook kingdoms = Kingdoms.get(server).book;
+        Settlements.Entry capital = Settlements.get(server).find(r.capital.key);
+
+        boolean rebelSide = r.rebel.equals(me);
+        boolean realmSide = capital != null && (capital.owner().equals(me) || kingdoms.sameKingdom(me, capital.owner()));
+        boolean allowed = rebelSide || realmSide
+                && (kind.equals("peace") ? kingdoms.canOfferPeace(me) : kingdoms.canOfferTruce(me));
+        if (!allowed) return EasyKingdoms.say(player, "need_diplomat");
+
+        if (r.offer.equals(kind) && r.offerFromRebel != rebelSide) {
+            finish(server, wars, r, kind.equals("peace") ? WarBook.Ending.PEACE : WarBook.Ending.TRUCE);
+        } else {
+            r.offer = kind;
+            r.offerFromRebel = rebelSide;
+            wars.setDirty();
+            announceRebellion(server, r, "offer_" + kind, player.getName().getString());
+        }
+        return 1;
+    }
+
     // ----- commands -----
 
     static void addTo(LiteralArgumentBuilder<CommandSourceStack> root) {
-        root.then(Commands.literal("keep").then(Commands.argument("key", StringArgumentType.greedyString())
+        root.then(Commands.literal("rebel").executes(KingdomCommands.refreshing(WarManager::rebel)))
+                .then(Commands.literal("keep").then(Commands.argument("key", StringArgumentType.greedyString())
                         .executes(KingdomCommands.refreshing(WarManager::choose))))
                 .then(Commands.literal("allow").then(Commands.argument("name", StringArgumentType.word())
                         .executes(KingdomCommands.refreshing(ctx -> decide(ctx, true)))))
@@ -516,7 +745,7 @@ public final class WarManager {
         if (!online(server, source.owner()) || target != null && !online(server, target.owner())) {
             return EasyKingdoms.say(player, "owner_offline");
         }
-        if (wars.book.warOf(from) != null || wars.book.warOf(targetKey) != null) {
+        if (wars.book.busy(from) || wars.book.busy(targetKey)) {
             return EasyKingdoms.say(player, "already_at_war");
         }
         if (wars.book.surrenderOf(source.owner()) != null
@@ -556,7 +785,7 @@ public final class WarManager {
 
         Wars wars = Wars.get(server);
         WarBook.War war = wars.book.warOf(targetKey);
-        if (war == null) return EasyKingdoms.say(player, "no_war");
+        if (war == null) return negotiateRebellion(player, server, targetKey, kind);
         KingdomBook kingdoms = Kingdoms.get(server).book;
         Settlements.Entry source = Settlements.get(server).find(war.source);
         Settlements.Entry target = Settlements.get(server).find(war.target);

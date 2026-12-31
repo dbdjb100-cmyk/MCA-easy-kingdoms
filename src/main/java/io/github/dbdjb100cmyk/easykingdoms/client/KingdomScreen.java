@@ -24,6 +24,8 @@ public class KingdomScreen extends Screen {
     private static int page = 0;
     private static int province = 0;
 
+    private boolean confirmRebel; // a rebellion needs a second click
+
     private final KingdomView view;
 
     public KingdomScreen(KingdomView view) {
@@ -71,6 +73,7 @@ public class KingdomScreen extends Screen {
                 if (!view.provinces.isEmpty()) {
                     KingdomView.Province shown = view.provinces.get(province % view.provinces.size());
                     rows.add(y -> provinceRow(shown.name, left, y));
+                    if (!shown.name.equals("kingdom")) rows.add(y -> secessionRow(shown, left, y));
                     shown.relations.forEach(relation -> rows.add(y -> relationRow(shown.name, relation, left, y)));
                 }
             }
@@ -79,6 +82,11 @@ public class KingdomScreen extends Screen {
                 if (view.mustKeep) view.towns.forEach(town -> rows.add(y -> keepRow(town, left, y)));
                 view.decisions.forEach(name -> rows.add(y -> decisionRow(name, left, y)));
                 view.wars.forEach(war -> rows.add(y -> warRow(war, left, y)));
+                view.rebellions.forEach(rebellion -> {
+                    rows.add(y -> rebellionRow(rebellion, left, y));
+                    rebellion.towns.forEach(town -> rows.add(y -> label(left + 10, y, 310,
+                            town.hp > 0 ? tr("rebel_town", town.name, town.hp) : tr("rebel_town_fallen", town.name))));
+                });
                 if (view.canWar && view.targetName != null) {
                     view.towns.forEach(town -> rows.add(y -> attackRow(town, left, y)));
                 }
@@ -98,7 +106,18 @@ public class KingdomScreen extends Screen {
             button(left, bottom, 20, Component.literal("<"), () -> turn(-1)).active = page > 0;
             button(left + 24, bottom, 20, Component.literal(">"), () -> turn(1)).active = page < pages - 1;
         }
-        if (view.shared) button(left + 240, bottom, 80, tr("leave"), () -> run("leave"));
+        if (view.mustRebel) {
+            button(left + 200, bottom, 120, tr("rebel"), () -> {
+                if (confirmRebel) {
+                    run("rebel");
+                } else {
+                    confirmRebel = true;
+                    rebuildWidgets();
+                }
+            }).setMessage(tr(confirmRebel ? "rebel_confirm" : "rebel"));
+        } else if (view.shared) {
+            button(left + 240, bottom, 80, tr("leave"), () -> run("leave"));
+        }
 
         if (view.ruler && tab == 1) {
             EditBox box = new EditBox(font, left, height - 24, 236, 20, tr("new_name"));
@@ -144,6 +163,24 @@ public class KingdomScreen extends Screen {
             page = 0;
             rebuildWidgets();
         });
+    }
+
+    private void secessionRow(KingdomView.Province shown, int left, int y) {
+        label(left, y, 156, tr("secession"));
+        Button button = button(left + 160, y, 160, tr(shown.bound ? "secession_bound" : "secession_free"),
+                () -> run("secession " + shown.name));
+        button.active = shown.canSetSecession;
+    }
+
+    private void rebellionRow(KingdomView.RebellionInfo r, int left, int y) {
+        label(left, y, 210, tr("rebellion", r.rebelName, r.capitalName, r.capitalHp, r.minutesLeft));
+        boolean rebel = r.rebelName.equals(view.me);
+        if (rebel || view.canPeace) {
+            button(left + 214, y, 52, titled("peace", r.offer.equals("peace")), () -> run("peace " + r.target));
+        }
+        if (rebel || view.canTruce) {
+            button(left + 268, y, 52, titled("truce", r.offer.equals("truce")), () -> run("truce " + r.target));
+        }
     }
 
     private void relationRow(String provinceName, KingdomView.Relation relation, int left, int y) {

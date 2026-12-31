@@ -41,6 +41,72 @@ public final class WarBook {
         public long waitedMillis; // only grows while the one who has to decide is online
     }
 
+    public static final class Flag {
+        public String key, name; // the settlement
+        public String entity = "";
+        public float hp, max;
+
+        public boolean fallen() {
+            return hp <= 0;
+        }
+    }
+
+    /** A province fighting to leave: all its settlements against the capital. */
+    public static final class Rebellion {
+        public String rebel, rebelName;
+        public boolean wasCommander, wasDiplomat; // given back if the province stays
+        public Flag capital;
+        public final List<Flag> towns = new ArrayList<>();
+        public long elapsedMillis;
+        public String offer = ""; // "", "peace" or "truce"
+        public boolean offerFromRebel;
+
+        public long standing() {
+            return towns.stream().filter(t -> !t.fallen()).count();
+        }
+    }
+
+    public enum Ending {
+        VICTORY, CRUSHED, TIMEOUT, PEACE, TRUCE;
+
+        /** Does the province leave the kingdom? Otherwise the lord returns to it. */
+        public boolean independent() {
+            return this == VICTORY || this == PEACE;
+        }
+    }
+
+    public final List<Rebellion> rebellions = new ArrayList<>();
+
+    /** How the fight ends on its own, or null while it goes on. */
+    public static Ending endingOf(Rebellion r, long durationMillis) {
+        if (r.standing() == 0) return Ending.CRUSHED;
+        if (r.capital.fallen()) return Ending.VICTORY;
+        return r.elapsedMillis >= durationMillis ? Ending.TIMEOUT : null;
+    }
+
+    public Rebellion rebellionOf(String settlement) {
+        for (Rebellion r : rebellions) {
+            if (r.capital.key.equals(settlement) || r.towns.stream().anyMatch(t -> t.key.equals(settlement))) return r;
+        }
+        return null;
+    }
+
+    /** In a war or a rebellion. */
+    public boolean busy(String settlement) {
+        return warOf(settlement) != null || rebellionOf(settlement) != null;
+    }
+
+    /** The flag of a rebellion with that entity id, or null. */
+    public Flag rebellionFlag(String entity) {
+        for (Rebellion r : rebellions) {
+            if (r.capital.entity.equals(entity)) return r.capital;
+            for (Flag t : r.towns) {
+                if (t.entity.equals(entity)) return t;
+            }
+        }
+        return null;
+    }
+
     public final List<Surrender> surrenders = new ArrayList<>();
     public final Map<String, String> lastKept = new HashMap<>(); // settlement -> owner
     public final List<War> wars = new ArrayList<>();

@@ -20,12 +20,14 @@ public final class KingdomBook {
         public final Set<String> rulers = new LinkedHashSet<>();
         public final Set<String> commanders = new LinkedHashSet<>(); // may start wars
         public final Set<String> diplomats = new LinkedHashSet<>(); // peace, truce, relations
+        /** Members whose province may only leave by rebelling. */
+        public final Set<String> bound = new LinkedHashSet<>();
         /** "province|player" -> friend, neutral or enemy; an empty province means the whole kingdom. */
         public final Map<String, String> relations = new LinkedHashMap<>();
 
         public Kingdom(String founder, String name, String capital, Map<String, String> members,
                        List<String> rulers, List<String> commanders, List<String> diplomats,
-                       Map<String, String> relations) {
+                       Map<String, String> relations, List<String> bound) {
             this.name = name;
             this.capital = capital;
             this.members.putAll(members);
@@ -35,6 +37,7 @@ public final class KingdomBook {
             this.commanders.addAll(commanders);
             this.diplomats.addAll(diplomats);
             this.relations.putAll(relations);
+            this.bound.addAll(bound);
         }
     }
 
@@ -59,7 +62,7 @@ public final class KingdomBook {
     public Kingdom getOrFound(String player, String playerName) {
         Kingdom k = of(player);
         if (k == null) {
-            k = new Kingdom(player, playerName, "", Map.of(player, playerName), List.of(), List.of(), List.of(), Map.of());
+            k = new Kingdom(player, playerName, "", Map.of(player, playerName), List.of(), List.of(), List.of(), Map.of(), List.of());
             kingdoms.add(k);
         }
         return k;
@@ -89,6 +92,19 @@ public final class KingdomBook {
         Kingdom k = of(actor);
         if (k == null || k.rulers.contains(actor) || k.diplomats.contains(actor)) return true;
         return province.equals(actor);
+    }
+
+    /** Rulers and diplomats decide how a province may leave; a diplomat not about their own. */
+    public boolean canSetSecession(String actor, String member) {
+        Kingdom k = of(actor);
+        if (k == null || !k.members.containsKey(member) || k.rulers.contains(member)) return false;
+        return k.rulers.contains(actor) || k.diplomats.contains(actor) && !actor.equals(member);
+    }
+
+    /** True if this member may not simply walk out with settlements. */
+    public boolean isBound(String player) {
+        Kingdom k = of(player);
+        return k != null && !k.rulers.contains(player) && k.bound.contains(player);
     }
 
     public boolean canOfferPeace(String player) {
@@ -127,7 +143,10 @@ public final class KingdomBook {
             if (old != null) kingdoms.remove(old);
             target.members.put(player, playerName);
         }
-        if (asRuler) target.rulers.add(player);
+        if (asRuler) {
+            target.rulers.add(player);
+            target.bound.remove(player);
+        }
         return true;
     }
 
@@ -139,6 +158,7 @@ public final class KingdomBook {
         k.rulers.remove(player);
         k.commanders.remove(player);
         k.diplomats.remove(player);
+        k.bound.remove(player);
         if (k.members.isEmpty()) kingdoms.remove(k);
         else if (k.rulers.isEmpty()) k.rulers.add(k.members.keySet().iterator().next());
     }

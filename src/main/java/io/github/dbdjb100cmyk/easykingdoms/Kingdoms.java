@@ -19,7 +19,8 @@ public class Kingdoms extends SavedData {
             Codec.STRING.listOf().optionalFieldOf("rulers", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.rulers)),
             Codec.STRING.listOf().optionalFieldOf("commanders", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.commanders)),
             Codec.STRING.listOf().optionalFieldOf("diplomats", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.diplomats)),
-            Codec.unboundedMap(Codec.STRING, Codec.STRING).optionalFieldOf("relations", java.util.Map.of()).forGetter((KingdomBook.Kingdom k) -> k.relations)
+            Codec.unboundedMap(Codec.STRING, Codec.STRING).optionalFieldOf("relations", java.util.Map.of()).forGetter((KingdomBook.Kingdom k) -> k.relations),
+            Codec.STRING.listOf().optionalFieldOf("bound", List.of()).forGetter((KingdomBook.Kingdom k) -> List.copyOf(k.bound))
     ).apply(i, KingdomBook.Kingdom::new));
 
     private static final Codec<Kingdoms> CODEC = KINGDOM.listOf()

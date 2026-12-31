@@ -69,7 +69,7 @@ public class EasyKingdoms implements ModInitializer {
         String key = keyOf(player, village);
         Settlements.Entry entry = data.find(key);
 
-        if (Wars.get(ctx.getSource().getServer()).book.warOf(key) != null) return say(player, "already_at_war");
+        if (Wars.get(ctx.getSource().getServer()).book.busy(key)) return say(player, "already_at_war");
 
         if (entry != null && Wars.get(ctx.getSource().getServer()).book.surrenderOf(entry.owner()) != null) {
             return say(player, "surrender_open");
