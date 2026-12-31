@@ -586,7 +586,7 @@ public final class WarManager {
         }
         if (ending == WarBook.Ending.TIMEOUT) wars.book.addCooldown(r.capital.key, false);
 
-        if (!ending.independent() && realm != null
+        if (ending.lordReturns() && realm != null
                 && kingdoms.book.join(realm, r.rebel, r.rebelName, false)) {
             realm.bound.add(r.rebel);
             if (r.wasCommander) realm.commanders.add(r.rebel);

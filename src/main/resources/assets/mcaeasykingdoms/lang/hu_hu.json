@@ -126,7 +126,7 @@
   "message.mcaeasykingdoms.rebellion_started": "%s fellázadt a főváros ellen!",
   "message.mcaeasykingdoms.rebel_town_fallen": "%s lázadó zászlaja ledőlt.",
   "message.mcaeasykingdoms.rebellion_victory": "%s lázadása győzött: a főváros elesett!",
-  "message.mcaeasykingdoms.rebellion_crushed": "%s lázadását leverték.",
+  "message.mcaeasykingdoms.rebellion_crushed": "%s lázadását leverték; már nem tagja a birodalomnak.",
   "message.mcaeasykingdoms.rebellion_timeout": "%s lázadása kifutott az időből; a tartomány marad.",
   "message.mcaeasykingdoms.rebellion_peace": "Béke: %s tartománya független lett.",
   "message.mcaeasykingdoms.rebellion_truce": "Tűzszünet: %s tartománya egyelőre a birodalomban marad.",

@@ -126,7 +126,7 @@
   "message.mcaeasykingdoms.rebellion_started": "%s has raised a rebellion against the capital!",
   "message.mcaeasykingdoms.rebel_town_fallen": "The rebel flag of %s has fallen.",
   "message.mcaeasykingdoms.rebellion_victory": "The rebellion of %s has won: the capital has fallen!",
-  "message.mcaeasykingdoms.rebellion_crushed": "The rebellion of %s has been crushed.",
+  "message.mcaeasykingdoms.rebellion_crushed": "The rebellion of %s has been crushed; they are no longer part of the kingdom.",
   "message.mcaeasykingdoms.rebellion_timeout": "The rebellion of %s ran out of time; the province stays.",
   "message.mcaeasykingdoms.rebellion_peace": "Peace: the province of %s is now independent.",
   "message.mcaeasykingdoms.rebellion_truce": "Truce: the province of %s stays in the kingdom for now.",

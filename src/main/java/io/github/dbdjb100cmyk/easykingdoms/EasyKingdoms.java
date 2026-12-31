@@ -28,6 +28,11 @@ public class EasyKingdoms implements ModInitializer {
         // Nobody may take the banner off a war flag
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
                 !level.isClientSide() && WarManager.isFlag(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
+        // Dealing with one of several spouses
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (player instanceof ServerPlayer visitor) Spouses.visit(visitor, entity);
+            return InteractionResult.PASS;
+        });
         // The only message we send to the client: the contents of the kingdom screen
         PayloadTypeRegistry.clientboundPlay().register(StatePayload.TYPE, StatePayload.CODEC);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->

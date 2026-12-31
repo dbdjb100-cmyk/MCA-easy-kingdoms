@@ -69,9 +69,9 @@ public final class WarBook {
     public enum Ending {
         VICTORY, CRUSHED, TIMEOUT, PEACE, TRUCE;
 
-        /** Does the province leave the kingdom? Otherwise the lord returns to it. */
-        public boolean independent() {
-            return this == VICTORY || this == PEACE;
+        /** Does the lord return to the kingdom? A winner, a crushed rebel and a peace partner do not. */
+        public boolean lordReturns() {
+            return this == TIMEOUT || this == TRUCE;
         }
     }
 

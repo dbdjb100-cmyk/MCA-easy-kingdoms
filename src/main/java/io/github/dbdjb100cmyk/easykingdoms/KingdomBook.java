@@ -94,11 +94,11 @@ public final class KingdomBook {
         return province.equals(actor);
     }
 
-    /** Rulers and diplomats decide how a province may leave; a diplomat not about their own. */
+    /** Rulers and diplomats decide how a province may leave, a diplomat even about their own. */
     public boolean canSetSecession(String actor, String member) {
         Kingdom k = of(actor);
         if (k == null || !k.members.containsKey(member) || k.rulers.contains(member)) return false;
-        return k.rulers.contains(actor) || k.diplomats.contains(actor) && !actor.equals(member);
+        return k.rulers.contains(actor) || k.diplomats.contains(actor);
     }
 
     /** True if this member may not simply walk out with settlements. */

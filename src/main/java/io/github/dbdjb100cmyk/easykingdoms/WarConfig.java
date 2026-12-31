@@ -18,6 +18,7 @@ public final class WarConfig {
     public String defaultRelation = "friend"; // for strangers nobody has set: friend, neutral or enemy
     public boolean neutralCanBuild = true; // neutral players can place (while sneaking) and break
     public int protectionMargin = 16; // blocks around the village border
+    public boolean multipleSpouses = true; // where the player is Monarch
     public float flagBaseHealth = 200;
     public float flagHealthPerVillager = 20;
 
