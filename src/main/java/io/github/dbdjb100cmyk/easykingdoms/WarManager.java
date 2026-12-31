@@ -48,10 +48,12 @@ public final class WarManager {
 
     // ----- questions asked by the mixins -----
 
-    /** Should this guard attack that entity because of a war? */
+    /** Should this guard attack that entity, because of a war or because it is an enemy of the realm? */
     public static boolean isWarEnemy(Entity guard, Entity target) {
-        if (fronts.isEmpty() || !(guard instanceof VillagerEntityMCA villager) || !villager.isGuard()) return false;
+        if (!(guard instanceof VillagerEntityMCA villager) || !villager.isGuard()) return false;
+        if (fronts.isEmpty() && !(target instanceof ServerPlayer)) return false;
         String home = homeKey(villager);
+        if (target instanceof ServerPlayer player && Protection.isHostileVisitor(home, player)) return true;
         for (Front f : fronts) {
             boolean attackerSide = f.war.source.equals(home);
             if (!attackerSide && !f.war.target.equals(home)) continue;
@@ -64,6 +66,12 @@ public final class WarManager {
             return target instanceof ArmorStand && target.getUUID().toString().equals(enemyFlag);
         }
         return false;
+    }
+
+    /** True if the player is on the other side of a running war of this settlement. */
+    static boolean fightsAgainst(UUID player, String settlement) {
+        return fronts.stream().anyMatch(f -> f.war.target.equals(settlement) && f.attackers.contains(player)
+                || f.war.source.equals(settlement) && f.defenders.contains(player));
     }
 
     /** Returns null if the armor stand is not a war flag, otherwise whether the hit counted. */
@@ -555,7 +563,8 @@ public final class WarManager {
 
         boolean attackerSide = source != null && (source.owner().equals(me) || kingdoms.sameKingdom(me, source.owner()));
         boolean defenderSide = target != null && (target.owner().equals(me) || kingdoms.sameKingdom(me, target.owner()));
-        if (!(attackerSide || defenderSide) || !kingdoms.isRuler(me)) return EasyKingdoms.say(player, "ruler_only");
+        boolean allowed = kind.equals("peace") ? kingdoms.canOfferPeace(me) : kingdoms.canOfferTruce(me);
+        if (!(attackerSide || defenderSide) || !allowed) return EasyKingdoms.say(player, "need_diplomat");
 
         if (war.offer.equals(kind) && war.offerFromAttacker != attackerSide) {
             if (kind.equals("peace")) {

@@ -22,6 +22,7 @@ public class KingdomScreen extends Screen {
     // static, so a refresh keeps the current tab and page
     private static int tab = 0;
     private static int page = 0;
+    private static int province = 0;
 
     private final KingdomView view;
 
@@ -41,17 +42,17 @@ public class KingdomScreen extends Screen {
         int left = width / 2 - 160;
 
         label(left, 8, 320, view.name.isEmpty() ? tr("no_kingdom") : tr("name", view.name));
-        String[] tabs = {"towns", "members", "invite", "war"};
+        String[] tabs = {"towns", "members", "invite", "war", "relations"};
         for (int i = 0; i < tabs.length; i++) {
             int index = i;
-            Button button = button(left + i * 68, 22, 66, tr("tab." + tabs[i]), () -> {
+            Button button = button(left + i * 60, 22, 58, tr("tab." + tabs[i]), () -> {
                 tab = index;
                 page = 0;
                 rebuildWidgets();
             });
             button.active = tab != i;
         }
-        button(left + 272, 22, 48, tr("close"), this::onClose);
+        button(left + 300, 22, 20, Component.literal("X"), this::onClose);
 
         int top = 48;
         if (view.invitedTo != null) {
@@ -66,6 +67,13 @@ public class KingdomScreen extends Screen {
             case 0 -> view.towns.forEach(town -> rows.add(y -> townRow(town, left, y)));
             case 1 -> view.members.forEach(member -> rows.add(y -> memberRow(member, left, y)));
             case 2 -> view.candidates.forEach(candidate -> rows.add(y -> candidateRow(candidate, left, y)));
+            case 4 -> {
+                if (!view.provinces.isEmpty()) {
+                    KingdomView.Province shown = view.provinces.get(province % view.provinces.size());
+                    rows.add(y -> provinceRow(shown.name, left, y));
+                    shown.relations.forEach(relation -> rows.add(y -> relationRow(shown.name, relation, left, y)));
+                }
+            }
             default -> {
                 if (view.waitingForWinner) rows.add(y -> label(left, y, 320, tr("waiting")));
                 if (view.mustKeep) view.towns.forEach(town -> rows.add(y -> keepRow(town, left, y)));
@@ -129,6 +137,28 @@ public class KingdomScreen extends Screen {
         button(left + 218, y, 102, tr("invite_ruler"), () -> run("invitecoruler " + candidate.name));
     }
 
+    private void provinceRow(String name, int left, int y) {
+        Component shown = name.equals("kingdom") ? tr("whole_kingdom") : tr("province", name);
+        button(left, y, 320, shown, () -> {
+            province = (province + 1) % view.provinces.size();
+            page = 0;
+            rebuildWidgets();
+        });
+    }
+
+    private void relationRow(String provinceName, KingdomView.Relation relation, int left, int y) {
+        label(left, y, 210, Component.literal(relation.name));
+        // Clicking goes to the next one
+        String next = switch (relation.status) {
+            case "default" -> "friend";
+            case "friend" -> "neutral";
+            case "neutral" -> "enemy";
+            default -> "default";
+        };
+        button(left + 214, y, 106, tr("status." + relation.status),
+                () -> run("relation " + provinceName + " " + next + " " + relation.name));
+    }
+
     private void keepRow(KingdomView.Town town, int left, int y) {
         label(left, y, 210, tr("keep_row", town.name, town.population));
         button(left + 214, y, 106, tr("keep"), () -> run("keep " + town.key));
@@ -142,10 +172,9 @@ public class KingdomScreen extends Screen {
 
     private void warRow(KingdomView.WarInfo war, int left, int y) {
         label(left, y, 210, tr("war", war.sourceName, war.sourceHp, war.targetName, war.targetHp, war.minutesLeft));
-        if (!view.ruler) return;
         // A check mark: somebody has already offered it
-        button(left + 214, y, 52, titled("peace", war.offer.equals("peace")), () -> run("peace " + war.target));
-        button(left + 268, y, 52, titled("truce", war.offer.equals("truce")), () -> run("truce " + war.target));
+        if (view.canPeace) button(left + 214, y, 52, titled("peace", war.offer.equals("peace")), () -> run("peace " + war.target));
+        if (view.canTruce) button(left + 268, y, 52, titled("truce", war.offer.equals("truce")), () -> run("truce " + war.target));
     }
 
     private void attackRow(KingdomView.Town from, int left, int y) {

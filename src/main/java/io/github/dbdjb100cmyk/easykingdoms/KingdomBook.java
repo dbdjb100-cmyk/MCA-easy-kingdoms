@@ -19,10 +19,13 @@ public final class KingdomBook {
         public final Map<String, String> members = new LinkedHashMap<>(); // uuid -> player name
         public final Set<String> rulers = new LinkedHashSet<>();
         public final Set<String> commanders = new LinkedHashSet<>(); // may start wars
-        public final Set<String> diplomats = new LinkedHashSet<>(); // no powers yet
+        public final Set<String> diplomats = new LinkedHashSet<>(); // peace, truce, relations
+        /** "province|player" -> friend, neutral or enemy; an empty province means the whole kingdom. */
+        public final Map<String, String> relations = new LinkedHashMap<>();
 
         public Kingdom(String founder, String name, String capital, Map<String, String> members,
-                       List<String> rulers, List<String> commanders, List<String> diplomats) {
+                       List<String> rulers, List<String> commanders, List<String> diplomats,
+                       Map<String, String> relations) {
             this.name = name;
             this.capital = capital;
             this.members.putAll(members);
@@ -31,6 +34,7 @@ public final class KingdomBook {
             if (this.rulers.isEmpty() && members.containsKey(founder)) this.rulers.add(founder);
             this.commanders.addAll(commanders);
             this.diplomats.addAll(diplomats);
+            this.relations.putAll(relations);
         }
     }
 
@@ -55,7 +59,7 @@ public final class KingdomBook {
     public Kingdom getOrFound(String player, String playerName) {
         Kingdom k = of(player);
         if (k == null) {
-            k = new Kingdom(player, playerName, "", Map.of(player, playerName), List.of(), List.of(), List.of());
+            k = new Kingdom(player, playerName, "", Map.of(player, playerName), List.of(), List.of(), List.of(), Map.of());
             kingdoms.add(k);
         }
         return k;
@@ -64,6 +68,37 @@ public final class KingdomBook {
     public boolean sameKingdom(String a, String b) {
         Kingdom k = of(a);
         return k != null && k.members.containsKey(b);
+    }
+
+    /**
+     * How a visitor is treated in a settlement of that owner. The villages of a member who is
+     * not a ruler form a province; its own setting beats the kingdom wide one.
+     */
+    public String relation(String owner, String visitor, String fallback) {
+        Kingdom k = of(owner);
+        if (owner.equals(visitor)) return "friend";
+        if (k == null) return fallback;
+        if (k.members.containsKey(visitor)) return "friend";
+        String value = k.rulers.contains(owner) ? null : k.relations.get(owner + "|" + visitor);
+        if (value == null) value = k.relations.get("|" + visitor);
+        return value == null ? fallback : value;
+    }
+
+    /** province "" is the whole kingdom. Lords only rule their own province. */
+    public boolean canSetRelation(String actor, String province) {
+        Kingdom k = of(actor);
+        if (k == null || k.rulers.contains(actor) || k.diplomats.contains(actor)) return true;
+        return province.equals(actor);
+    }
+
+    public boolean canOfferPeace(String player) {
+        Kingdom k = of(player);
+        return k == null || k.rulers.contains(player) || k.diplomats.contains(player);
+    }
+
+    public boolean canOfferTruce(String player) {
+        Kingdom k = of(player);
+        return canOfferPeace(player) || k.commanders.contains(player);
     }
 
     /** A player without a kingdom counts as their own ruler. */

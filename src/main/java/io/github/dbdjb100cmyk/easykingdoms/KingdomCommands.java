@@ -55,6 +55,11 @@ final class KingdomCommands {
                         .executes(refreshing(ctx -> toggleTitle(ctx, true)))))
                 .then(Commands.literal("diplomat").then(Commands.argument("name", StringArgumentType.word())
                         .executes(refreshing(ctx -> toggleTitle(ctx, false)))))
+                .then(Commands.literal("relation")
+                        .then(Commands.argument("province", StringArgumentType.word())
+                                .then(Commands.argument("status", StringArgumentType.word())
+                                        .then(Commands.argument("player", EntityArgument.player())
+                                                .executes(refreshing(KingdomCommands::relation))))))
                 .then(Commands.literal("leave").executes(refreshing(KingdomCommands::leave)))
                 .then(Commands.literal("name").then(Commands.argument("text", StringArgumentType.greedyString())
                         .executes(refreshing(KingdomCommands::rename))));
@@ -120,6 +125,33 @@ final class KingdomCommands {
             candidate.name = other.getName().getString();
             candidate.member = k != null && k.members.containsKey(id);
             view.candidates.add(candidate);
+        }
+
+        // Diplomacy tab: the provinces this player may change
+        view.canPeace = kingdoms.book.canOfferPeace(me);
+        view.canTruce = kingdoms.book.canOfferTruce(me);
+        Map<String, String> provinces = new java.util.LinkedHashMap<>(); // name -> member uuid
+        if (kingdoms.book.canSetRelation(me, "")) provinces.put("kingdom", "");
+        if (k != null) {
+            for (var m : k.members.entrySet()) {
+                if (!k.rulers.contains(m.getKey()) && kingdoms.book.canSetRelation(me, m.getKey())) {
+                    provinces.put(m.getValue(), m.getKey());
+                }
+            }
+        }
+        for (var province : provinces.entrySet()) {
+            KingdomView.Province shown = new KingdomView.Province();
+            shown.name = province.getKey();
+            for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+                String id = other.getUUID().toString();
+                if (id.equals(me) || k != null && k.members.containsKey(id)) continue;
+                KingdomView.Relation relation = new KingdomView.Relation();
+                relation.name = other.getName().getString();
+                relation.status = k == null ? "default"
+                        : k.relations.getOrDefault(province.getValue() + "|" + id, "default");
+                shown.relations.add(relation);
+            }
+            view.provinces.add(shown);
         }
 
         // War tab
@@ -320,6 +352,33 @@ final class KingdomCommands {
         if (granted) titles.add(target);
         kingdoms.setDirty();
         tell(server, k, (commander ? "commander_" : "diplomat_") + (granted ? "on" : "off"), k.members.get(target));
+        return 1;
+    }
+
+    /** province is "kingdom" or the name of a member; status "default" removes the setting. */
+    private static int relation(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
+        Kingdoms kingdoms = Kingdoms.get(ctx.getSource().getServer());
+        String me = player.getUUID().toString();
+        String other = target.getUUID().toString();
+        String status = StringArgumentType.getString(ctx, "status");
+        if (!java.util.Set.of("friend", "neutral", "enemy", "default").contains(status)) {
+            return EasyKingdoms.say(player, "bad_status");
+        }
+
+        KingdomBook.Kingdom k = kingdoms.book.getOrFound(me, player.getName().getString());
+        kingdoms.setDirty();
+        if (k.members.containsKey(other)) return EasyKingdoms.say(player, "relation_member");
+
+        String name = StringArgumentType.getString(ctx, "province");
+        String province = name.equalsIgnoreCase("kingdom") ? "" : memberByName(k, name);
+        if (province == null || k.rulers.contains(province)) return EasyKingdoms.say(player, "no_such_member");
+        if (!kingdoms.book.canSetRelation(me, province)) return EasyKingdoms.say(player, "need_diplomat");
+
+        if (status.equals("default")) k.relations.remove(province + "|" + other);
+        else k.relations.put(province + "|" + other, status);
+        EasyKingdoms.say(player, "relation_set_" + status, target.getName().getString());
         return 1;
     }
 

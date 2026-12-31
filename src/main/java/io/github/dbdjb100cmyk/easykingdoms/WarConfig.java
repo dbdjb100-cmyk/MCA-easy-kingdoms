@@ -15,6 +15,9 @@ public final class WarConfig {
     public int peaceTreatyMinutes = 1440; // real time
     public int surrenderChoiceMinutes = 10; // online time to decide after a capital fell
     public boolean protectLastSettlement = true;
+    public String defaultRelation = "friend"; // for strangers nobody has set: friend, neutral or enemy
+    public boolean neutralCanBuild = true; // neutral players can place (while sneaking) and break
+    public int protectionMargin = 16; // blocks around the village border
     public float flagBaseHealth = 200;
     public float flagHealthPerVillager = 20;
 

@@ -24,6 +24,7 @@ public class EasyKingdoms implements ModInitializer {
     @Override
     public void onInitialize() {
         WarConfig.load();
+        Protection.register();
         // Nobody may take the banner off a war flag
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
                 !level.isClientSide() && WarManager.isFlag(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
@@ -41,7 +42,10 @@ public class EasyKingdoms implements ModInitializer {
         });
         // Every 5 seconds: has somebody earned a capital, or lost it?
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (server.getTickCount() % 20 == 0) WarManager.tick(server);
+            if (server.getTickCount() % 20 == 0) {
+                Protection.tick(server);
+                WarManager.tick(server);
+            }
             if (server.getTickCount() % 100 == 0) KingdomCommands.updateCapitals(server);
         });
     }

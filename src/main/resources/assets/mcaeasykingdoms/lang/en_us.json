@@ -106,5 +106,21 @@
   "message.mcaeasykingdoms.allowed": "%s lets you keep your settlements in their kingdom.",
   "message.mcaeasykingdoms.nothing_to_decide": "There is nothing to decide.",
   "message.mcaeasykingdoms.surrender_open": "Not possible until the fate of the beaten kingdom is decided.",
-  "message.mcaeasykingdoms.protected": "This is the owner's last settlement, it cannot be attacked."
+  "message.mcaeasykingdoms.protected": "This is the owner's last settlement, it cannot be attacked.",
+  "screen.mcaeasykingdoms.tab.relations": "Diplomacy",
+  "screen.mcaeasykingdoms.empty.4": "You cannot set relations here.",
+  "screen.mcaeasykingdoms.whole_kingdom": "Whole kingdom (click to switch)",
+  "screen.mcaeasykingdoms.province": "Province of %s (click to switch)",
+  "screen.mcaeasykingdoms.status.default": "Not set",
+  "screen.mcaeasykingdoms.status.friend": "Friend",
+  "screen.mcaeasykingdoms.status.neutral": "Neutral",
+  "screen.mcaeasykingdoms.status.enemy": "Enemy",
+  "message.mcaeasykingdoms.need_diplomat": "You do not have the title needed for that.",
+  "message.mcaeasykingdoms.bad_status": "Use friend, neutral, enemy or default.",
+  "message.mcaeasykingdoms.relation_member": "Members of your kingdom are always friends.",
+  "message.mcaeasykingdoms.relation_set_friend": "%s is now a friend.",
+  "message.mcaeasykingdoms.relation_set_neutral": "%s is now neutral.",
+  "message.mcaeasykingdoms.relation_set_enemy": "%s is now an enemy.",
+  "message.mcaeasykingdoms.relation_set_default": "The setting for %s was removed.",
+  "message.mcaeasykingdoms.territory_denied": "You are not welcome to do that here."
 }

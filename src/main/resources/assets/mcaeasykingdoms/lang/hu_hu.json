@@ -106,5 +106,21 @@
   "message.mcaeasykingdoms.allowed": "%s megengedte, hogy a településeiddel a birodalmában maradj.",
   "message.mcaeasykingdoms.nothing_to_decide": "Nincs miről dönteni.",
   "message.mcaeasykingdoms.surrender_open": "Nem lehetséges, amíg a legyőzött birodalom sorsa nem dőlt el.",
-  "message.mcaeasykingdoms.protected": "Ez a tulajdonos utolsó települése, nem támadható."
+  "message.mcaeasykingdoms.protected": "Ez a tulajdonos utolsó települése, nem támadható.",
+  "screen.mcaeasykingdoms.tab.relations": "Diplomácia",
+  "screen.mcaeasykingdoms.empty.4": "Itt nem állíthatsz kapcsolatokat.",
+  "screen.mcaeasykingdoms.whole_kingdom": "Egész birodalom (kattints a váltáshoz)",
+  "screen.mcaeasykingdoms.province": "%s tartománya (kattints a váltáshoz)",
+  "screen.mcaeasykingdoms.status.default": "Nincs beállítva",
+  "screen.mcaeasykingdoms.status.friend": "Barát",
+  "screen.mcaeasykingdoms.status.neutral": "Semleges",
+  "screen.mcaeasykingdoms.status.enemy": "Ellenség",
+  "message.mcaeasykingdoms.need_diplomat": "Ehhez nincs meg a szükséges rangod.",
+  "message.mcaeasykingdoms.bad_status": "Lehetőségek: friend, neutral, enemy, default.",
+  "message.mcaeasykingdoms.relation_member": "A birodalmad tagjai mindig barátok.",
+  "message.mcaeasykingdoms.relation_set_friend": "%s mostantól barát.",
+  "message.mcaeasykingdoms.relation_set_neutral": "%s mostantól semleges.",
+  "message.mcaeasykingdoms.relation_set_enemy": "%s mostantól ellenség.",
+  "message.mcaeasykingdoms.relation_set_default": "%s beállítása törölve.",
+  "message.mcaeasykingdoms.territory_denied": "Itt ezt nem teheted meg."
 }
