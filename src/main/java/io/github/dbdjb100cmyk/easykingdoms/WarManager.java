@@ -282,7 +282,7 @@ public final class WarManager {
         wars.book.wars.remove(war);
         if (!war.sourceFlag.isEmpty()) wars.book.oldFlags.add(war.sourceFlag);
         if (!war.targetFlag.isEmpty()) wars.book.oldFlags.add(war.targetFlag);
-        fronts = fronts.stream().filter(f -> f.war != war).toList();
+        fronts = fronts.stream().filter(f -> f.fight != war).toList();
         wars.setDirty();
         removeOldFlags(server, wars);
     }
