@@ -19,6 +19,11 @@ public final class WarConfig {
     public boolean neutralCanBuild = true; // neutral players can place (while sneaking) and break
     public int protectionMargin = 16; // blocks around the village border
     public boolean multipleSpouses = true; // where the player is Monarch
+    public boolean slaveTrader = true;
+    public float slaveTraderChancePerMinute = 0.01f;
+    public int slaveTraderStayMinutes = 20;
+    public int captiveFreePrice = 15; // emeralds
+    public int captiveBuyPrice = 25;
     public float flagBaseHealth = 200;
     public float flagHealthPerVillager = 20;
 

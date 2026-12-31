@@ -25,6 +25,7 @@ public class EasyKingdoms implements ModInitializer {
     public void onInitialize() {
         WarConfig.load();
         Protection.register();
+        SlaveTrade.register();
         // Nobody may take the banner off a war flag
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) ->
                 !level.isClientSide() && WarManager.isFlag(entity) ? InteractionResult.FAIL : InteractionResult.PASS);
@@ -43,6 +44,7 @@ public class EasyKingdoms implements ModInitializer {
                         .then(Commands.literal("list").executes(EasyKingdoms::list));
             KingdomCommands.addTo(root);
             WarManager.addTo(root);
+            SlaveTrade.addTo(root);
             dispatcher.register(root);
         });
         // Every 5 seconds: has somebody earned a capital, or lost it?
@@ -50,6 +52,7 @@ public class EasyKingdoms implements ModInitializer {
             if (server.getTickCount() % 20 == 0) {
                 Protection.tick(server);
                 WarManager.tick(server);
+                SlaveTrade.tick(server);
             }
             if (server.getTickCount() % 100 == 0) KingdomCommands.updateCapitals(server);
         });

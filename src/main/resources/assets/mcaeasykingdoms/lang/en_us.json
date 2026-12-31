@@ -145,5 +145,20 @@
   "screen.mcaeasykingdoms.rebel_confirm": "Click again to rebel",
   "screen.mcaeasykingdoms.rebellion": "Rebellion of %s vs %s (%s) | %s min",
   "screen.mcaeasykingdoms.rebel_town": "%s: %s",
-  "screen.mcaeasykingdoms.rebel_town_fallen": "%s: fallen"
+  "screen.mcaeasykingdoms.rebel_town_fallen": "%s: fallen",
+  "message.mcaeasykingdoms.trader_name": "Slave trader",
+  "message.mcaeasykingdoms.trader_arrived": "A slave trader has arrived in %s.",
+  "message.mcaeasykingdoms.trader_talk": "Talk to the captive.",
+  "message.mcaeasykingdoms.captive_offer": "%s is in shackles.",
+  "message.mcaeasykingdoms.button_free": "Set free: %s emeralds",
+  "message.mcaeasykingdoms.button_buy": "Buy: %s emeralds",
+  "message.mcaeasykingdoms.button_release": "Set free",
+  "message.mcaeasykingdoms.worker_offer": "%s works for you.",
+  "message.mcaeasykingdoms.not_your_worker": "This worker belongs to somebody else.",
+  "message.mcaeasykingdoms.captive_gone": "That offer is over.",
+  "message.mcaeasykingdoms.captive_far": "Go closer to them.",
+  "message.mcaeasykingdoms.not_enough_emeralds": "You need %s emeralds.",
+  "message.mcaeasykingdoms.freed": "You have set %s free.",
+  "message.mcaeasykingdoms.bought": "%s now works for you. Sneak and click to set them free.",
+  "message.mcaeasykingdoms.released": "%s is free now."
 }

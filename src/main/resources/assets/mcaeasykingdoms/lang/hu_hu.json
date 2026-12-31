@@ -145,5 +145,20 @@
   "screen.mcaeasykingdoms.rebel_confirm": "Kattints újra",
   "screen.mcaeasykingdoms.rebellion": "%s lázadása - %s (%s) | %s perc",
   "screen.mcaeasykingdoms.rebel_town": "%s: %s",
-  "screen.mcaeasykingdoms.rebel_town_fallen": "%s: elesett"
+  "screen.mcaeasykingdoms.rebel_town_fallen": "%s: elesett",
+  "message.mcaeasykingdoms.trader_name": "Rabszolgakereskedő",
+  "message.mcaeasykingdoms.trader_arrived": "Rabszolgakereskedő érkezett ide: %s.",
+  "message.mcaeasykingdoms.trader_talk": "A fogollyal beszélj.",
+  "message.mcaeasykingdoms.captive_offer": "%s bilincsben van.",
+  "message.mcaeasykingdoms.button_free": "Felszabadítás: %s smaragd",
+  "message.mcaeasykingdoms.button_buy": "Megvétel: %s smaragd",
+  "message.mcaeasykingdoms.button_release": "Felszabadítás",
+  "message.mcaeasykingdoms.worker_offer": "%s neked dolgozik.",
+  "message.mcaeasykingdoms.not_your_worker": "Ez a munkás másé.",
+  "message.mcaeasykingdoms.captive_gone": "Ez az ajánlat már nem él.",
+  "message.mcaeasykingdoms.captive_far": "Menj közelebb hozzá.",
+  "message.mcaeasykingdoms.not_enough_emeralds": "%s smaragd kell.",
+  "message.mcaeasykingdoms.freed": "Felszabadítottad: %s.",
+  "message.mcaeasykingdoms.bought": "%s mostantól neked dolgozik. Guggolva kattintva felszabadíthatod.",
+  "message.mcaeasykingdoms.released": "%s most már szabad."
 }

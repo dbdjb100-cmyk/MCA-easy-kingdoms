@@ -7,7 +7,12 @@
     "ArrowMixin",
     "GuardEnemiesSensorMixin",
     "FamilyTreeNodeAccessor",
-    "WeddingRingItemMixin"
+    "WeddingRingItemMixin",
+    "EntityCommandHandlerAccessor",
+    "VillagerCommandHandlerMixin",
+    "RelationshipItemMixin",
+    "MatchmakersRingItemMixin",
+    "VillageMarriageManagerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
