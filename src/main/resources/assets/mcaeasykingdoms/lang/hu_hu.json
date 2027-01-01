@@ -160,5 +160,8 @@
   "message.mcaeasykingdoms.not_enough_emeralds": "%s smaragd kell.",
   "message.mcaeasykingdoms.freed": "Felszabadítottad: %s.",
   "message.mcaeasykingdoms.bought": "%s mostantól neked dolgozik. Guggolva kattintva felszabadíthatod.",
-  "message.mcaeasykingdoms.released": "%s most már szabad."
+  "message.mcaeasykingdoms.released": "%s most már szabad.",
+  "message.mcaeasykingdoms.teleported": "Üdv itt: %s.",
+  "message.mcaeasykingdoms.teleport_off": "A teleportálás ki van kapcsolva.",
+  "screen.mcaeasykingdoms.teleport": "Megy"
 }

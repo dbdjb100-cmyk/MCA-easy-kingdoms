@@ -14,6 +14,11 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -22,6 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Kingdom commands: capital, members, titles. */
@@ -62,6 +68,8 @@ final class KingdomCommands {
                                                 .executes(refreshing(KingdomCommands::relation))))))
                 .then(Commands.literal("secession").then(Commands.argument("name", StringArgumentType.word())
                         .executes(refreshing(KingdomCommands::secession))))
+                .then(Commands.literal("tp").then(Commands.argument("key", StringArgumentType.greedyString())
+                        .executes(KingdomCommands::teleport)))
                 .then(Commands.literal("leave").executes(refreshing(KingdomCommands::leave)))
                 .then(Commands.literal("name").then(Commands.argument("text", StringArgumentType.greedyString())
                         .executes(refreshing(KingdomCommands::rename))));
@@ -432,6 +440,40 @@ final class KingdomCommands {
         kingdoms.setDirty();
         tell(server, k, bound ? "secession_bound" : "secession_free", k.members.get(member));
         return 1;
+    }
+
+    /** Every member may travel to every settlement of the kingdom. */
+    private static int teleport(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        MinecraftServer server = ctx.getSource().getServer();
+        String me = player.getUUID().toString();
+        String key = StringArgumentType.getString(ctx, "key");
+        if (!WarConfig.instance.kingdomTeleport) return EasyKingdoms.say(player, "teleport_off");
+
+        Settlements.Entry entry = Settlements.get(server).find(key);
+        if (entry == null || !(entry.owner().equals(me) || Kingdoms.get(server).book.sameKingdom(me, entry.owner()))) {
+            return EasyKingdoms.say(player, "not_in_kingdom");
+        }
+        Optional<Village> village = villageByKey(server, key);
+        String dimension = key.substring(0, key.lastIndexOf('#'));
+        for (ServerLevel level : server.getAllLevels()) {
+            if (village.isEmpty() || !level.dimension().identifier().toString().equals(dimension)) continue;
+            BlockPos center = BlockPos.ZERO.offset(village.get().getCenter());
+            level.getChunk(center.getX() >> 4, center.getZ() >> 4); // loads it, so that the height is known
+            // Next to the bell if there is one, otherwise in the middle of the village
+            BlockPos spot = level.getPoiManager()
+                    .findClosest(type -> type.is(PoiTypes.MEETING), center, 96, PoiManager.Occupancy.ANY)
+                    .map(bell -> bell.offset(1, 0, 1))
+                    .orElse(center);
+            level.getChunk(spot.getX() >> 4, spot.getZ() >> 4);
+            int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spot.getX(), spot.getZ());
+            player.stopRiding();
+            player.teleportTo(level, spot.getX() + 0.5, y, spot.getZ() + 0.5, Set.<Relative>of(),
+                    player.getYRot(), player.getXRot(), false);
+            EasyKingdoms.say(player, "teleported", entry.villageName());
+            return 1;
+        }
+        return EasyKingdoms.say(player, "no_village");
     }
 
     private static int leave(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {

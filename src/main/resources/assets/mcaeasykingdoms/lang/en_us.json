@@ -160,5 +160,8 @@
   "message.mcaeasykingdoms.not_enough_emeralds": "You need %s emeralds.",
   "message.mcaeasykingdoms.freed": "You have set %s free.",
   "message.mcaeasykingdoms.bought": "%s now works for you. Sneak and click to set them free.",
-  "message.mcaeasykingdoms.released": "%s is free now."
+  "message.mcaeasykingdoms.released": "%s is free now.",
+  "message.mcaeasykingdoms.teleported": "Welcome to %s.",
+  "message.mcaeasykingdoms.teleport_off": "Teleporting is turned off.",
+  "screen.mcaeasykingdoms.teleport": "Go"
 }

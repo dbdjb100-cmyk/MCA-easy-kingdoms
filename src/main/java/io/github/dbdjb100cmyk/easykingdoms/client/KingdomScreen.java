@@ -131,7 +131,11 @@ public class KingdomScreen extends Screen {
     }
 
     private void townRow(KingdomView.Town town, int left, int y) {
-        label(left, y, 236, tr(town.capital ? "town_capital" : "town", town.name, town.owner, town.population));
+        label(left, y, 192, tr(town.capital ? "town_capital" : "town", town.name, town.owner, town.population));
+        button(left + 196, y, 40, tr("teleport"), () -> {
+            run("tp " + town.key);
+            onClose();
+        });
         if (view.ruler && !town.capital) {
             button(left + 240, y, 80, tr("make_capital"), () -> run("capital " + town.key));
         }
